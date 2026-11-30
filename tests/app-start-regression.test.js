@@ -27,7 +27,7 @@ test("App- und Modul-Cache-Buster stehen auf Version 2.5.2", async () => {
   assert.match(html, /const appVersion = "2\.5\.2"/);
   assert.match(app, /google-drive\.js\?v=2\.5\.2/);
   assert.match(drive, /metadata\.js\?v=2\.5\.2/);
-  assert.match(worker, /myspotify-v17/);
+  assert.match(worker, /myspotify-v18/);
   assert.doesNotMatch(worker, /v=2\.2\.1/);
 });
 
