@@ -84,14 +84,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .small-button { padding: 6px 8px; color: #eee; background: #373737; border: 0; border-radius: 15px; font-size: 10px; }
 .small-button:hover, .compact-action:hover { background: #4a4a4a; }
 .song-list { display: flex; flex-direction: column; gap: 5px; }
-.song-item { display: flex; align-items: center; min-width: 0; gap: 12px; padding: 9px 10px; border-radius: 9px; background: rgba(25,25,25,.78); transition: background .15s ease; }
+.song-item { display: flex; align-items: center; min-width: 0; gap: 12px; padding: 10px 11px; border: 1px solid transparent; border-radius: 11px; background: rgba(25,25,25,.78); transition: background .15s ease, border-color .15s ease; }
 .song-item:hover, .song-item.active { background: #292929; }
+.song-item.active { border-color: rgba(30,215,96,.24); }
 .song-item.active { box-shadow: inset 3px 0 0 var(--green); }
-.song-cover, .song-placeholder { display: grid; place-items: center; flex: 0 0 48px; width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: #303030; font-size: 23px; color: #ddd; }
+.song-cover, .song-placeholder { display: block; flex: 0 0 54px; width: 54px; height: 54px; object-fit: cover; border-radius: 8px; background: #303030; }
 .song-item-info { display: flex; flex-direction: column; align-items: flex-start; flex: 1; min-width: 0; padding: 3px 0; color: var(--text); text-align: left; background: none; border: 0; }
-.song-item-info strong { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
-.song-item-info span { color: var(--muted); font-size: 11px; margin-top: 5px; }
-.song-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.song-item-info strong { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; }
+.song-item-info span { width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; margin-top: 5px; text-overflow: ellipsis; white-space: nowrap; }
+.song-more { position: relative; flex: 0 0 auto; }
+.song-more summary { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: #c8c8c8; background: transparent; cursor: pointer; list-style: none; font-size: 23px; line-height: 1; }
+.song-more summary::-webkit-details-marker { display: none; }
+.song-more summary:hover, .song-more[open] summary { color: white; background: #383838; }
+.song-actions { position: absolute; z-index: 20; top: calc(100% + 5px); right: 0; display: flex; min-width: 178px; flex-direction: column; align-items: stretch; gap: 4px; padding: 7px; border: 1px solid #414141; border-radius: 11px; background: #202020; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.song-actions .compact-action { width: 100%; min-height: 38px; padding-inline: 11px; border-radius: 7px; text-align: left; font-size: 12px; }
+.song-favorite { flex: 0 0 auto; }
 .compact-action, .icon-action { min-height: 30px; padding: 6px 9px; border: 0; border-radius: 16px; color: #eee; background: #303030; font-size: 10px; }
 .icon-action { min-width: 30px; font-size: 16px; }
 .icon-action.favorite { color: #ff6b88; background: #3b242c; }
@@ -178,9 +185,12 @@ input[type="range"] { accent-color: var(--green); cursor: pointer; }
   .sort-wrap { width: 100%; justify-content: space-between; }
   .sort-wrap select { flex: 1; max-width: 70%; }
   .playlist-grid { grid-template-columns: minmax(0, 1fr); }
-  .song-item { flex-wrap: wrap; }
-  .song-item-info { flex-basis: calc(100% - 65px); }
-  .song-actions { width: 100%; padding-left: 60px; justify-content: flex-start; }
+  .song-item { gap: 10px; padding: 9px; }
+  .song-cover, .song-placeholder { flex-basis: 48px; width: 48px; height: 48px; }
+  .song-item-info { flex-basis: 0; }
+  .song-item-info strong { font-size: 13px; }
+  .song-item-info span { font-size: 11px; }
+  .song-favorite { width: 34px; min-width: 34px; height: 36px; padding: 0; }
   .music-player { bottom: 67px; min-height: 142px; grid-template-columns: minmax(0, 1fr) auto; }
   .current-song { grid-column: 1 / 2; }
   .player-center { grid-column: 1 / 3; grid-row: 2; }

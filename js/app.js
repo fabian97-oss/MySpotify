@@ -630,20 +630,28 @@ function renderSongs() {
     info.className = "song-item-info song-play-trigger";
     info.title = `„${song.name}“ abspielen`;
     const name = document.createElement("strong");
-    name.textContent = song.name;
+    name.textContent = song.title || song.name;
     const sub = document.createElement("span");
-    sub.textContent = [song.artist, song.album, song.genre].filter(Boolean).join(" · ") || (song.driveFileId ? "Eigene Musik · Cloud-synchronisiert" : "Eigene Musik · Nur auf diesem Gerät");
+    sub.textContent = [song.artist || "Unbekannter Interpret", song.album, song.genre].filter(Boolean).join(" · ");
     info.append(name, sub);
     info.addEventListener("click", () => player.playSong(song, list));
 
-    const actions = document.createElement("div");
-    actions.className = "song-actions";
-    actions.append(
-      makeButton(isFavorite(song) ? "♥" : "♡", `icon-action ${isFavorite(song) ? "favorite" : ""}`, "Favorit umschalten", async () => {
-        metadata = setFavoriteState(metadata, songKey(song), !isFavorite(song), deviceId);
-        await persistMetadata();
-        renderAll();
-      }),
+    const favoriteButton = makeButton(isFavorite(song) ? "♥" : "♡", `icon-action song-favorite ${isFavorite(song) ? "favorite" : ""}`, isFavorite(song) ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen", async () => {
+      metadata = setFavoriteState(metadata, songKey(song), !isFavorite(song), deviceId);
+      await persistMetadata();
+      renderAll();
+    });
+    favoriteButton.setAttribute("aria-pressed", String(isFavorite(song)));
+
+    const actions = document.createElement("details");
+    actions.className = "song-more";
+    const menuButton = document.createElement("summary");
+    menuButton.textContent = "⋯";
+    menuButton.setAttribute("aria-label", `Aktionen für ${song.title || song.name}`);
+    menuButton.title = "Weitere Songaktionen";
+    const actionList = document.createElement("div");
+    actionList.className = "song-actions";
+    actionList.append(
       makeButton("+ Liste", "compact-action", "Zu Playlists hinzufügen oder Zuordnung ändern", () => openPlaylistPicker(song)),
       makeButton("Nächste", "compact-action", "Song als Nächstes abspielen", () => {
         const added = player.enqueueNext(song);
@@ -653,8 +661,9 @@ function renderSongs() {
       ...(activePlaylistId ? [makeButton("Aus Playlist entfernen", "compact-action danger-button", "Song aus dieser Playlist entfernen (bleibt in der Bibliothek)", () => removeSongFromActivePlaylist(song))] : []),
       makeButton("Löschen", "compact-action danger-button", "Song aus der gesamten Bibliothek löschen", () => deleteSong(song))
     );
+    actions.append(menuButton, actionList);
 
-    item.append(info, actions);
+    item.append(info, favoriteButton, actions);
     songList.appendChild(item);
   }
 }
