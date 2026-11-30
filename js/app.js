@@ -222,7 +222,7 @@ async function refreshSongs() {
       url = URL.createObjectURL(song.file);
       objectUrls.set(song.id, url);
     }
-    return {...song, url};
+    return {...song, url, cover: metadata.songCovers[song.driveFileId || `local-${song.id}`] || null};
   });
   searchIndex.clear();
   for (const song of songs) searchIndex.set(song.id, [song.title, song.name, song.artist, song.album, song.genre, song.year].filter(Boolean).join(" ").toLocaleLowerCase("de-DE"));

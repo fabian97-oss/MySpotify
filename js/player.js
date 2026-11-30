@@ -59,7 +59,7 @@ export class MusicPlayer {
 
   installMediaSessionHandlers() {
     if (!globalThis.navigator?.mediaSession) return;
-    const actions = {play: () => this.togglePlay(), pause: () => this.togglePlay(), nexttrack: () => this.next(), previoustrack: () => this.previous(), seekbackward: details => this.seekBy(-(details.seekOffset || 10)), seekforward: details => this.seekBy(details.seekOffset || 10)};
+    const actions = {play: () => this.togglePlay(), pause: () => this.togglePlay(), nexttrack: () => this.next(), previoustrack: () => this.previousTrack(), seekbackward: details => this.seekBy(-(details.seekOffset || 10)), seekforward: details => this.seekBy(details.seekOffset || 10)};
     for (const [action, handler] of Object.entries(actions)) {
       try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
     }
@@ -161,6 +161,12 @@ export class MusicPlayer {
     } else {
       this.audio.currentTime = 0;
     }
+  }
+
+  async previousTrack() {
+    if (this.queueIndex > 0) await this.playById(this.queueIds[this.queueIndex - 1]);
+    else if (this.repeat === "all" && this.queueIds.length) await this.playById(this.queueIds[this.queueIds.length - 1]);
+    else this.audio.currentTime = 0;
   }
 
   async handleEnded() {

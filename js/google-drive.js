@@ -1,4 +1,5 @@
 import {mergeMetadata} from "./metadata.js?v=2.5.2";
+import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.2";
 
 const GOOGLE_CLIENT_ID = "549476284025-chhtts628n343481h3ipoomikrkmem2q.apps.googleusercontent.com";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -366,7 +367,11 @@ export function createGoogleDrive({
 
   async function downloadBlob(file, onProgress = () => {}) {
     const response = await authorizedFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`);
-    if (!response.ok) throw new Error(`„${file.name}“ konnte nicht heruntergeladen werden (${response.status}).`);
+    if (!response.ok) {
+      const error = new Error(`„${file.name}“ konnte nicht heruntergeladen werden (${response.status}).`);
+      error.status = response.status;
+      throw error;
+    }
     const total = Number(response.headers.get("content-length")) || Number(file.size) || 0;
     if (!response.body?.getReader) {
       const blob = await response.blob();
@@ -466,17 +471,39 @@ export function createGoogleDrive({
       for (const file of remoteAudio) {
         if (localIds.has(file.id) || deletedIds.has(file.id)) continue;
         setStatus(`Lade herunter: ${file.name}`);
-        const blob = await downloadBlob(file, percent => {
-          setStatus(`Lade herunter: ${file.name} · ${Math.round(percent)}%`);
-        });
+        let blob;
+        try {
+          blob = await downloadBlob(file, percent => {
+            setStatus(`Lade herunter: ${file.name} · ${Math.round(percent)}%`);
+          });
+        } catch (error) {
+          if (error.status === 404) {
+            console.warn(`Drive-Datei ${file.id} ist nicht mehr verfügbar; Sync überspringt sie.`);
+            remoteIds.delete(file.id);
+            continue;
+          }
+          throw error;
+        }
         const safeFileName = file.name || `MySpotify-${Date.now()}`;
         const audioFile = new File([blob], safeFileName, {type: file.mimeType || blob.type || "application/octet-stream"});
+        const tags = await readAudioMetadata(audioFile);
         await saveDownloadedSong({
-          name: safeFileName.replace(/\.[^/.]+$/, ""),
+          name: tags.title || safeFileName.replace(/\.[^/.]+$/, ""),
+          title: tags.title,
+          artist: tags.artist,
+          album: tags.album,
+          genre: tags.genre,
+          track: tags.track,
+          year: tags.year,
           file: audioFile,
           driveFileId: file.id,
           addedAt: Date.now()
         });
+        const cover = coverToDataUrl(tags.cover);
+        if (cover) {
+          const latest = await getMetadata();
+          await setMetadata(mergeMetadata(latest, {songCovers: {[file.id]: cover}}), false);
+        }
         localIds.add(file.id);
       }
 
