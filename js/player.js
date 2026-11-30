@@ -59,9 +59,13 @@ export class MusicPlayer {
 
   installMediaSessionHandlers() {
     if (!globalThis.navigator?.mediaSession) return;
-    const actions = {play: () => this.togglePlay(), pause: () => this.togglePlay(), nexttrack: () => this.next(), previoustrack: () => this.previousTrack(), seekbackward: details => this.seekBy(-(details.seekOffset || 10)), seekforward: details => this.seekBy(details.seekOffset || 10)};
+    const actions = {play: () => this.togglePlay(), pause: () => this.togglePlay(), nexttrack: () => this.next(), previoustrack: () => this.previousTrack()};
     for (const [action, handler] of Object.entries(actions)) {
       try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
+    }
+    // iOS Safari otherwise exposes its 10-second seek controls for the player.
+    for (const action of ["seekbackward", "seekforward"]) {
+      try { navigator.mediaSession.setActionHandler(action, null); } catch {}
     }
   }
 
