@@ -8,6 +8,7 @@ import {
 } from "./metadata.js?v=2.5.2";
 import {MusicPlayer} from "./player.js?v=2.5.2";
 import {createGoogleDrive} from "./google-drive.js?v=2.5.2";
+import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.2";
 
 const audio = document.getElementById("audio-player");
 const uploadInput = document.getElementById("music-upload");
@@ -97,6 +98,9 @@ function songKey(song) {
 function isFavorite(song) {
   return metadata.favorites.includes(songKey(song));
 }
+
+let searchTimer;
+const searchIndex = new Map();
 
 function getSongById(id) {
   return songs.find(song => song.id === id) || null;
@@ -220,6 +224,8 @@ async function refreshSongs() {
     }
     return {...song, url};
   });
+  searchIndex.clear();
+  for (const song of songs) searchIndex.set(song.id, [song.title, song.name, song.artist, song.album, song.genre, song.year].filter(Boolean).join(" ").toLocaleLowerCase("de-DE"));
 
   if (player?.currentSongId != null && !getSongById(player.currentSongId)) {
     player.stop();
@@ -241,7 +247,7 @@ function currentSongs() {
     : null;
   const querySelectsPlaylist = Boolean(activePlaylist && activePlaylist.name.toLocaleLowerCase("de-DE").includes(query));
   if (query && !querySelectsPlaylist) {
-    list = list.filter(song => song.name.toLocaleLowerCase("de-DE").includes(query));
+    list = list.filter(song => searchIndex.get(song.id)?.includes(query));
   }
 
   switch (sortSelect.value) {
@@ -625,7 +631,7 @@ function renderSongs() {
     const name = document.createElement("strong");
     name.textContent = song.name;
     const sub = document.createElement("span");
-    sub.textContent = song.driveFileId ? "Eigene Musik · Cloud-synchronisiert" : "Eigene Musik · Nur auf diesem Gerät";
+    sub.textContent = [song.artist, song.album, song.genre].filter(Boolean).join(" · ") || (song.driveFileId ? "Eigene Musik · Cloud-synchronisiert" : "Eigene Musik · Nur auf diesem Gerät");
     info.append(name, sub);
     info.addEventListener("click", () => player.playSong(song, list));
 
@@ -810,8 +816,8 @@ function updateCurrentSong(song, error = null) {
     byId("current-time").textContent = "0:00";
     byId("duration").textContent = "0:00";
   } else {
-    byId("current-title").textContent = song.name;
-    byId("current-artist").textContent = song.driveFileId ? "Eigene Musik · Cloud" : "Eigene Musik · Lokal";
+    byId("current-title").textContent = song.title || song.name;
+    byId("current-artist").textContent = [song.artist, song.album].filter(Boolean).join(" · ") || (song.driveFileId ? "Eigene Musik · Cloud" : "Eigene Musik · Lokal");
     const cover = metadata.songCovers[songKey(song)];
     const safeCover = isSafeImageDataUrl(cover) ? cover : null;
     byId("player-cover").hidden = !safeCover;
@@ -874,19 +880,27 @@ async function handleUploads(event) {
   if (!files.length) return;
   let count = 0;
   let skipped = 0;
-  setStatus(`Speichere ${files.length} ausgewählte Datei(en) …`);
-  for (const file of files) {
+  setStatus(`Importiere 0/${files.length} Datei(en) …`);
+  for (const [index, file] of files.entries()) {
     if (!isAudioFile(file)) {
       skipped += 1;
       continue;
     }
     try {
-      await addSong({name: file.name.replace(/\.[^/.]+$/, ""), file, addedAt: Date.now()});
+      const parsed = await readAudioMetadata(file);
+      const cover = coverToDataUrl(parsed.cover);
+      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: parsed.artist, album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, file, addedAt: Date.now()};
+      const id = await addSong(song);
+      if (cover) {
+        metadata = setCoverState(metadata, `local-${id}`, cover, deviceId);
+        await persistMetadata(false);
+      }
       count += 1;
     } catch (error) {
       console.error(`Song konnte nicht gespeichert werden (${file.name}):`, error);
       skipped += 1;
     }
+    setStatus(`Importiere ${index + 1}/${files.length} Datei(en) …`);
   }
   await refreshSongs();
   setStatus(`${count} Song(s) lokal gespeichert${skipped ? ` · ${skipped} Datei(en) übersprungen` : ""}.`);
@@ -1013,7 +1027,10 @@ function bindEvents() {
     searchInput.value = "";
     renderAll();
   });
-  searchInput.addEventListener("input", renderAll);
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderAll, 120);
+  });
   sortSelect.addEventListener("change", renderSongs);
   byId("nav-home").addEventListener("click", () => {
     activeSection = "home";

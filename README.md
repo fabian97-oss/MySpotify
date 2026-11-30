@@ -1,5 +1,13 @@
 # MySpotify 2.3.0
 
+## Technische Verbesserungen
+
+- ID3-Tags und eingebettete Cover werden beim Import aus dem Dateikopf gelesen; bei fehlenden Tags dient der Dateiname als Fallback.
+- Der Player nutzt die Media Session API für Sperrbildschirm, Kopfhörer-/Medientasten, Metadaten und Positionssprünge.
+- Mehrfachimporte zeigen Fortschritt; Suchanfragen werden debounced und über einen kleinen Suchindex auf Metadatenfeldern ausgewertet.
+- Google Identity Services wird erst beim ausdrücklichen Aktivieren von Google Drive geladen. Resumable Uploads fragen bei HTTP 308 ohne `Range` den Upload-Status ab.
+- Der Service-Worker-Cache wurde auf `myspotify-v15` aktualisiert.
+
 ## Neu in 2.3.0
 
 - Die Startansicht zeigt Playlists statt der vollständigen Songliste.

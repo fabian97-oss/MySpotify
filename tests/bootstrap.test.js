@@ -11,7 +11,7 @@ test("Bootstrap fängt ES-Modul-Importfehler ab und meldet sie sichtbar", async 
   assert.match(html, /window\.MySpotifyBoot/);
 });
 test("Alle lokalen App-Module der Importkette existieren", () => {
-  for (const file of ["js/app.js", "js/google-drive.js", "js/database.js", "js/metadata.js", "js/player.js"]) {
+  for (const file of ["js/app.js", "js/google-drive.js", "js/database.js", "js/metadata.js", "js/player.js", "js/audio-metadata.js"]) {
     assert.equal(existsSync(new URL(file, root)), true, `${file} fehlt`);
   }
 });

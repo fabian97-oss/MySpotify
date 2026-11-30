@@ -51,6 +51,33 @@ export class MusicPlayer {
     this.repeat = "off"; // off | all | one
 
     this.audio.addEventListener("ended", () => this.handleEnded());
+    this.audio.addEventListener("play", () => this.updateMediaSessionState());
+    this.audio.addEventListener("pause", () => this.updateMediaSessionState());
+    this.audio.addEventListener("timeupdate", () => this.updateMediaSessionPosition());
+    this.installMediaSessionHandlers();
+  }
+
+  installMediaSessionHandlers() {
+    if (!globalThis.navigator?.mediaSession) return;
+    const actions = {play: () => this.togglePlay(), pause: () => this.togglePlay(), nexttrack: () => this.next(), previoustrack: () => this.previous(), seekbackward: details => this.seekBy(-(details.seekOffset || 10)), seekforward: details => this.seekBy(details.seekOffset || 10)};
+    for (const [action, handler] of Object.entries(actions)) {
+      try { navigator.mediaSession.setActionHandler(action, handler); } catch {}
+    }
+  }
+
+  seekBy(seconds) {
+    if (!Number.isFinite(this.audio.duration)) return;
+    this.audio.currentTime = Math.max(0, Math.min(this.audio.duration, this.audio.currentTime + seconds));
+  }
+
+  updateMediaSessionState() {
+    if (navigator.mediaSession) navigator.mediaSession.playbackState = this.audio.paused ? "paused" : "playing";
+    this.updateMediaSessionPosition();
+  }
+
+  updateMediaSessionPosition() {
+    if (!navigator.mediaSession?.setPositionState || !Number.isFinite(this.audio.duration) || this.audio.duration <= 0) return;
+    try { navigator.mediaSession.setPositionState({duration: this.audio.duration, playbackRate: this.audio.playbackRate || 1, position: Math.min(this.audio.currentTime, this.audio.duration)}); } catch {}
   }
 
   get currentSong() {
@@ -80,12 +107,16 @@ export class MusicPlayer {
     this.queueIndex = this.queueIds.indexOf(id);
     this.audio.src = song.url;
     this.onChange(song);
+    if (navigator.mediaSession) {
+      navigator.mediaSession.metadata = new MediaMetadata({title: song.title || song.name, artist: song.artist || "Unbekannter Interpret", album: song.album || "Unbekanntes Album", artwork: song.cover ? [{src: song.cover}] : []});
+    }
     try {
       await this.audio.play();
     } catch (error) {
       this.onChange(song, error);
     }
     this.notifyQueue();
+    this.updateMediaSessionState();
   }
 
   async togglePlay() {

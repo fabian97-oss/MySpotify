@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {filenameFallback, readAudioMetadata} from "../js/audio-metadata.js";
+
+test("fehlende ID3-Metadaten fallen sinnvoll auf den Dateinamen zurück", async () => {
+  const file = new File([new Uint8Array([0, 1, 2])], "The_Beatles-01-Help.mp3", {type: "audio/mpeg"});
+  const metadata = await readAudioMetadata(file);
+  assert.equal(filenameFallback(file.name), "The Beatles 01 Help");
+  assert.equal(metadata.title, "The Beatles 01 Help");
+  assert.equal(metadata.cover, null);
+});
+
+test("ID3-TIT2 und TPE1 werden ohne vollständiges Audio-Laden gelesen", async () => {
+  const frame = (id, value) => {
+    const bytes = new TextEncoder().encode(value);
+    return new Uint8Array([...new TextEncoder().encode(id), 0, 0, 0, bytes.length + 1, 0, 0, 0, ...bytes]);
+  };
+  const frames = new Uint8Array([...frame("TIT2", "Titel"), ...frame("TPE1", "Interpret")]);
+  const header = new Uint8Array([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, frames.length]);
+  const metadata = await readAudioMetadata(new File([header, frames, new Uint8Array(20_000_000)], "fallback.mp3"));
+  assert.equal(metadata.title, "Titel");
+  assert.equal(metadata.artist, "Interpret");
+});

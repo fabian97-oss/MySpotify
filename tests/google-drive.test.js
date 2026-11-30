@@ -99,7 +99,7 @@ test("blockiertes Google-Anmeldescript wird sichtbar gemeldet und kann erneut ge
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(drive.getDiagnostics().googleSdkLoaded, false);
   assert.equal(testState.button.disabled, false);
-  assert.match(testState.driveStatus.textContent, /blockiert oder konnte nicht geladen werden/);
+  assert.match(testState.driveStatus.textContent, /deaktiviert/);
   testState.button.click();
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.match(testState.uploadStatus.textContent, /Google Drive kann nicht starten/);

@@ -286,7 +286,12 @@ export function createGoogleDrive({
       if (response.status === 308) {
         const range = response.headers.get("Range");
         const match = range?.match(/bytes=0-(\d+)/);
-        offset = match ? Number(match[1]) + 1 : endExclusive;
+        if (match) offset = Number(match[1]) + 1;
+        else {
+          const state = await queryUploadStatus(uploadUrl, blob.size);
+          if (state.completed) return state.result;
+          offset = state.offset;
+        }
         retries = 0;
         onProgress(blob.size ? Math.min(100, offset / blob.size * 100) : 100);
         continue;
@@ -591,30 +596,9 @@ export function createGoogleDrive({
   window.dispatchEvent(new CustomEvent("myspotify-drive-ready"));
   connectButton?.addEventListener("click", connect);
 
-  // Google Identity Services im Hintergrund laden. Der Button bleibt währenddessen
-  // deaktiviert und wird danach entweder freigegeben oder mit einem Fehlerhinweis versehen.
-  if (connectButton) {
-    connectButton.disabled = true;
-    connectButton.textContent = "Google-Anmeldung lädt …";
-  }
-  setDriveStatus("Google-Anmeldedienst wird geladen …");
-  loadGoogleIdentityServices().then(() => {
-    googleSdkState = "ready";
-    googleSdkError = null;
-    if (connectButton) {
-      connectButton.disabled = false;
-      setButtonConnected(false);
-    }
-    setDriveStatus(`Google-Anmeldung bereit · Website: ${location.origin}`, "ready");
-  }).catch(error => {
-    googleSdkState = "error";
-    googleSdkError = error;
-    if (connectButton) {
-      connectButton.disabled = false;
-      connectButton.textContent = "Google-Anmeldung erneut laden";
-    }
-    setDriveStatus(error.message, "error");
-  });
+  // Google Identity Services wird bewusst erst beim expliziten Drive-Klick geladen.
+  // Die lokale Nutzung benötigt dadurch weder Netzwerk noch Google-Skripte.
+  setDriveStatus("Google Drive ist deaktiviert. Aktiviere es bei Bedarf über den Button.", "info");
 
   return publicApi;
 }

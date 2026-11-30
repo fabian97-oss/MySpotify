@@ -35,7 +35,11 @@ export function openDatabase() {
       };
       resolve(database);
     };
-    request.onerror = () => reject(request.error || new Error("Die lokale Datenbank konnte nicht geöffnet werden."));
+    request.onerror = () => {
+      databasePromise = null;
+      database = null;
+      reject(request.error || new Error("Die lokale Datenbank konnte nicht geöffnet werden."));
+    };
     request.onblocked = () => console.warn("Das Datenbank-Update wartet auf einen anderen geöffneten MySpotify-Tab.");
   });
 
@@ -43,7 +47,7 @@ export function openDatabase() {
 }
 
 export async function dbRequest(storeName, mode, action) {
-  if (!database) await openDatabase();
+  if (!database || database.closed) await openDatabase();
 
   return new Promise((resolve, reject) => {
     let result;
@@ -57,6 +61,7 @@ export async function dbRequest(storeName, mode, action) {
     };
 
     try {
+      if (!database) throw new Error("Die lokale Datenbank ist nicht verfügbar.");
       tx = database.transaction([storeName], mode);
       const request = action(tx.objectStore(storeName));
       request.onsuccess = () => { result = request.result; };
