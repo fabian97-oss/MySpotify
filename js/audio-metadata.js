@@ -38,11 +38,20 @@ function parsePicture(bytes) {
 }
 
 export function filenameFallback(name = "") {
-  return String(name).replace(EXTENSION_RE, "").replace(/[._-]+/g, " ").trim() || "Unbekannter Titel";
+  const base = String(name).replace(EXTENSION_RE, "").trim();
+  const match = base.match(/^\s*(?:\d{1,3}[ ._-]+)?(.+?)\s+-\s+(.+)\s*$/);
+  return (match ? match[2].trim() : base.replace(/[._-]+/g, " ").trim()) || "Unbekannter Titel";
+}
+
+function filenameArtist(name = "") {
+  const base = String(name).replace(EXTENSION_RE, "").trim();
+  return base.match(/^\s*(?:\d{1,3}[ ._-]+)?(.+?)\s+-\s+(.+)\s*$/)?.[1]?.trim()
+    || base.match(/^(.+?)[-_]\d{1,3}[-_].+$/)?.[1]?.replace(/[._]+/g, " ").trim()
+    || "Unbekannter Interpret";
 }
 
 export async function readAudioMetadata(file) {
-  const fallback = {title: filenameFallback(file?.name), artist: "Unbekannter Interpret", album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
+  const fallback = {title: filenameFallback(file?.name), artist: filenameArtist(file?.name), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
   if (!file?.slice) return fallback;
   const head = new Uint8Array(await file.slice(0, Math.min(file.size || 0, 16 * 1024 * 1024)).arrayBuffer());
   if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return fallback;
@@ -64,9 +73,21 @@ export async function readAudioMetadata(file) {
   return result;
 }
 
-export function coverToDataUrl(cover) {
+export async function coverToDataUrl(cover) {
   if (!cover?.bytes?.length) return null;
-  let binary = "";
-  for (let i = 0; i < cover.bytes.length; i += 1) binary += String.fromCharCode(cover.bytes[i]);
-  return `data:${cover.mime};base64,${btoa(binary)}`;
+  try {
+    const bitmap = await createImageBitmap(new Blob([cover.bytes], {type: cover.mime}));
+    try {
+      const scale = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.82);
+    } finally { bitmap.close?.(); }
+  } catch {
+    let binary = "";
+    for (let i = 0; i < cover.bytes.length; i += 0x8000) binary += String.fromCharCode(...cover.bytes.subarray(i, i + 0x8000));
+    return `data:${cover.mime};base64,${btoa(binary)}`;
+  }
 }

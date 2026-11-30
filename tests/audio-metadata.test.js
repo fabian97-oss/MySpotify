@@ -6,6 +6,7 @@ test("fehlende ID3-Metadaten fallen sinnvoll auf den Dateinamen zurück", async 
   const file = new File([new Uint8Array([0, 1, 2])], "The_Beatles-01-Help.mp3", {type: "audio/mpeg"});
   const metadata = await readAudioMetadata(file);
   assert.equal(filenameFallback(file.name), "The Beatles 01 Help");
+  assert.equal(metadata.artist, "The Beatles");
   assert.equal(metadata.title, "The Beatles 01 Help");
   assert.equal(metadata.cover, null);
 });

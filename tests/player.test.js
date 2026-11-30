@@ -29,6 +29,14 @@ test("Queue spielt in Playlist-Reihenfolge weiter und kann zurückspringen", asy
   assert.equal(player.currentSongId, 2);
 });
 
+test("Media-Session-Aktion für vorherigen Titel springt auch nach mehr als drei Sekunden zurück", async () => {
+  const {player, audio, songs} = createPlayer();
+  await player.playSong(songs[1], songs);
+  audio.currentTime = 35;
+  await player.previousTrack();
+  assert.equal(player.currentSongId, 1);
+});
+
 test("Shuffle behält den aktuellen Song an erster Stelle und erzeugt keine Duplikate", async () => {
   const {player, songs} = createPlayer();
   await player.playSong(songs[1], songs);

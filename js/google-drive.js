@@ -426,13 +426,14 @@ export function createGoogleDrive({
       await setMetadata(mergedMetadata, false);
 
       const deletedIds = new Set(mergedMetadata.deletedSongIds || []);
+      const unavailableIds = new Set(mergedMetadata.unavailableDriveIds || []);
       for (const id of deletedIds) {
         try { await deleteDriveFile(id); }
         catch (error) { console.warn("Gelöschte Cloud-Datei konnte nicht sofort entfernt werden:", id, error); }
       }
 
       files = await listFolderFiles();
-      const remoteAudio = files.filter(file => isAudioFile(file) && !deletedIds.has(file.id));
+      const remoteAudio = files.filter(file => isAudioFile(file) && !deletedIds.has(file.id) && !unavailableIds.has(file.id));
       const remoteIds = new Set(remoteAudio.map(file => file.id));
       let localSongs = await getStoredSongs();
       const totalWork = localSongs.filter(song => song.file).length + remoteAudio.length || 1;
@@ -480,6 +481,9 @@ export function createGoogleDrive({
           if (error.status === 404) {
             console.warn(`Drive-Datei ${file.id} ist nicht mehr verfügbar; Sync überspringt sie.`);
             remoteIds.delete(file.id);
+            unavailableIds.add(file.id);
+            mergedMetadata.unavailableDriveIds = [...unavailableIds];
+            await setMetadata(mergedMetadata, false);
             continue;
           }
           throw error;
@@ -499,7 +503,7 @@ export function createGoogleDrive({
           driveFileId: file.id,
           addedAt: Date.now()
         });
-        const cover = coverToDataUrl(tags.cover);
+        const cover = await coverToDataUrl(tags.cover);
         if (cover) {
           const latest = await getMetadata();
           await setMetadata(mergeMetadata(latest, {songCovers: {[file.id]: cover}}), false);

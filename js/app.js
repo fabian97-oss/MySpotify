@@ -618,9 +618,10 @@ function renderSongs() {
     const cover = coverData ? makeImageElement(coverData, "song-cover", `${song.name} Cover`) : null;
     if (cover) item.appendChild(cover);
     else {
-      const placeholder = document.createElement("div");
-      placeholder.className = "song-placeholder";
-      placeholder.textContent = "♫";
+      const placeholder = document.createElement("img");
+      placeholder.className = "song-cover song-placeholder";
+      placeholder.src = "./assets/images/icon.png";
+      placeholder.alt = "MySpotify";
       item.appendChild(placeholder);
     }
 
@@ -640,13 +641,6 @@ function renderSongs() {
     actions.append(
       makeButton(isFavorite(song) ? "♥" : "♡", `icon-action ${isFavorite(song) ? "favorite" : ""}`, "Favorit umschalten", async () => {
         metadata = setFavoriteState(metadata, songKey(song), !isFavorite(song), deviceId);
-        await persistMetadata();
-        renderAll();
-      }),
-      makeButton("Bild", "compact-action", "Coverbild hinzufügen", async () => {
-        const cover = await chooseImage();
-        if (!cover) return;
-        metadata = setCoverState(metadata, songKey(song), cover, deviceId);
         await persistMetadata();
         renderAll();
       }),
@@ -811,7 +805,6 @@ function updateCurrentSong(song, error = null) {
     byId("current-artist").textContent = "MySpotify";
     byId("player-cover").hidden = true;
     byId("player-cover-placeholder").hidden = false;
-    byId("player-cover-placeholder").textContent = "🎵";
     byId("progress").value = 0;
     byId("current-time").textContent = "0:00";
     byId("duration").textContent = "0:00";
@@ -888,7 +881,7 @@ async function handleUploads(event) {
     }
     try {
       const parsed = await readAudioMetadata(file);
-      const cover = coverToDataUrl(parsed.cover);
+      const cover = await coverToDataUrl(parsed.cover);
       const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: parsed.artist, album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, file, addedAt: Date.now()};
       const id = await addSong(song);
       if (cover) {
@@ -1114,6 +1107,7 @@ async function initializeApp() {
     await openDatabase();
     deviceId = await getOrCreateDeviceId();
     await loadMetadata();
+    await backfillSongMetadata();
     player = new MusicPlayer(audio, getSongById, updateCurrentSong, renderQueue);
     await refreshSongs();
     audio.volume = Number(byId("volume").value) || 0.7;
@@ -1123,6 +1117,37 @@ async function initializeApp() {
     setStatus(`MySpotify konnte nicht gestartet werden: ${error.message}`);
     throw error;
   }
+}
+
+async function backfillSongMetadata() {
+  const stored = await getSongs();
+  const candidates = stored.filter(song => song.file && (!song.artist || !song.title || !song.album || !song.genre || !song.track || !song.year || (!metadata.songCovers[song.driveFileId || `local-${song.id}`] && !song.embeddedCoverScanned)));
+  let changed = 0;
+  for (const [index, song] of candidates.entries()) {
+    setStatus(`Lese Musik-Infos ${index + 1}/${candidates.length} …`);
+    try {
+      const tags = await readAudioMetadata(song.file);
+      song.title ||= tags.title;
+      song.name ||= tags.title;
+      song.artist ||= tags.artist;
+      song.album ||= tags.album;
+      song.genre ||= tags.genre;
+      song.track ||= tags.track;
+      song.year ||= tags.year;
+      song.embeddedCoverScanned = true;
+      await putSong(song);
+      const key = song.driveFileId || `local-${song.id}`;
+      if (!metadata.songCovers[key] && tags.cover) {
+        const cover = await coverToDataUrl(tags.cover);
+        if (cover) metadata = setCoverState(metadata, key, cover, deviceId);
+      }
+      changed += 1;
+    } catch (error) {
+      console.warn(`Metadaten für „${song.name || song.file.name}“ konnten nicht gelesen werden:`, error);
+    }
+  }
+  if (changed) await persistMetadata(false);
+  setStatus(`${changed} Song(s) mit Musik-Infos geprüft.`);
 }
 
 // Die Bereitschaft umfasst sowohl Datenbank-/Bibliotheksinitialisierung als auch

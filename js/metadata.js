@@ -7,6 +7,7 @@ const EMPTY_METADATA = {
   songCovers: {},
   coverStates: {},
   deletedSongIds: [],
+  unavailableDriveIds: [],
   updatedAt: 0
 };
 
@@ -81,6 +82,7 @@ export function normalizeMetadata(input) {
     playlists,
     deletedPlaylistIds,
     deletedSongIds: uniqueStrings(value.deletedSongIds),
+    unavailableDriveIds: uniqueStrings(value.unavailableDriveIds),
     updatedAt: Number(value.updatedAt) || 0
   };
   normalized.favorites = Object.entries(favoriteStates).filter(([, state]) => state.value === true).map(([key]) => key);
@@ -130,6 +132,7 @@ export function mergeMetadata(left, right) {
     playlists,
     deletedPlaylistIds,
     deletedSongIds: uniqueStrings([...a.deletedSongIds, ...b.deletedSongIds]),
+    unavailableDriveIds: uniqueStrings([...a.unavailableDriveIds, ...b.unavailableDriveIds]),
     updatedAt: Math.max(a.updatedAt, b.updatedAt, Date.now())
   };
   return merged;
