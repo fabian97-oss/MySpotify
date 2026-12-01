@@ -1,7 +1,8 @@
+import {fetchMusicMetadataJson} from "./music-enrichment-requests.js?v=2.5.3";
+
 const API_ROOT = "https://musicbrainz.org/ws/2";
 const MIN_REQUEST_INTERVAL_MS = 1100;
 const RETRY_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
-let lastApiRequestAt = 0;
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 const normalize = value => String(value || "")
@@ -24,22 +25,6 @@ function creditedArtist(credits = []) {
     : `${credit.name || credit.artist?.name || ""}${credit.joinphrase || ""}`).join("").trim();
 }
 
-async function fetchJson(url, signal) {
-  const pause = MIN_REQUEST_INTERVAL_MS - (Date.now() - lastApiRequestAt);
-  if (lastApiRequestAt && pause > 0) await wait(pause);
-  lastApiRequestAt = Date.now();
-  const response = await fetch(url, {
-    headers: {Accept: "application/json"},
-    signal
-  });
-  if (!response.ok) {
-    const error = new Error(`MusicBrainz antwortete mit HTTP ${response.status}.`);
-    error.status = response.status;
-    throw error;
-  }
-  return response.json();
-}
-
 export async function lookupMusicBrainzGenre(song, {signal} = {}) {
   const title = song?.title || song?.name;
   const artist = cleanArtist(song?.artist);
@@ -47,7 +32,7 @@ export async function lookupMusicBrainzGenre(song, {signal} = {}) {
 
   const query = `recording:${quoteLucene(title)} AND artist:${quoteLucene(artist)}`;
   const searchUrl = `${API_ROOT}/recording?${new URLSearchParams({query, fmt: "json", limit: "5"})}`;
-  const results = await fetchJson(searchUrl, signal);
+  const results = await fetchMusicMetadataJson(searchUrl, {signal});
   const wantedTitle = normalize(title);
   const wantedArtist = normalize(artist);
   const match = (results.recordings || []).find(recording =>
@@ -58,14 +43,14 @@ export async function lookupMusicBrainzGenre(song, {signal} = {}) {
   if (!match?.id) return {genre: "", matched: false};
 
   const detailUrl = `${API_ROOT}/recording/${encodeURIComponent(match.id)}?${new URLSearchParams({inc: "genres+release-groups", fmt: "json"})}`;
-  const detail = await fetchJson(detailUrl, signal);
+  const detail = await fetchMusicMetadataJson(detailUrl, {signal});
   const recordingGenre = (detail.genres || []).sort((a, b) => (b.count || 0) - (a.count || 0))[0]?.name;
   if (recordingGenre) return {genre: recordingGenre, matched: true};
 
   const releaseGroupId = detail["release-groups"]?.[0]?.id;
   if (!releaseGroupId) return {genre: "", matched: true};
   const releaseGroupUrl = `${API_ROOT}/release-group/${encodeURIComponent(releaseGroupId)}?${new URLSearchParams({inc: "genres", fmt: "json"})}`;
-  const releaseGroup = await fetchJson(releaseGroupUrl, signal);
+  const releaseGroup = await fetchMusicMetadataJson(releaseGroupUrl, {signal});
   const genre = (releaseGroup.genres || []).sort((a, b) => (b.count || 0) - (a.count || 0))[0]?.name || "";
   return {genre, matched: true};
 }

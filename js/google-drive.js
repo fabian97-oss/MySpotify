@@ -1,5 +1,5 @@
-import {mergeMetadata} from "./metadata.js?v=2.5.2";
-import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.2";
+import {mergeMetadata} from "./metadata.js?v=2.5.3";
+import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.3";
 
 const GOOGLE_CLIENT_ID = "549476284025-chhtts628n343481h3ipoomikrkmem2q.apps.googleusercontent.com";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";

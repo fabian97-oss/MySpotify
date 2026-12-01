@@ -1,15 +1,16 @@
 import {
   openDatabase, dbRequest, getSongs, addSong, putSong, removeSong,
   getOrCreateDeviceId
-} from "./database.js?v=2.5.2";
+} from "./database.js?v=2.5.3";
 import {
   normalizeMetadata, mergeMetadata, migrateSongMetadata,
   setFavoriteState, setCoverState
-} from "./metadata.js?v=2.5.2";
-import {MusicPlayer} from "./player.js?v=2.5.2";
-import {createGoogleDrive} from "./google-drive.js?v=2.5.2";
-import {readAudioMetadata, coverToDataUrl, cleanArtistName} from "./audio-metadata.js?v=2.5.2";
-import {createGenreEnricher, needsGenreLookup} from "./genre-enrichment.js?v=2.5.2";
+} from "./metadata.js?v=2.5.3";
+import {MusicPlayer} from "./player.js?v=2.5.3";
+import {createGoogleDrive} from "./google-drive.js?v=2.5.3";
+import {readAudioMetadata, coverToDataUrl, cleanArtistName} from "./audio-metadata.js?v=2.5.3";
+import {createGenreEnricher, needsGenreLookup} from "./genre-enrichment.js?v=2.5.3";
+import {createCoverEnricher} from "./cover-enrichment.js?v=2.5.3";
 
 const audio = document.getElementById("audio-player");
 const uploadInput = document.getElementById("music-upload");
@@ -38,6 +39,7 @@ let player;
 let drive;
 let appReady;
 let genreEnricher;
+let coverEnricher;
 const objectUrls = new Map();
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
 const ID3_SCAN_VERSION = 1;
@@ -175,13 +177,28 @@ function isSafeImageDataUrl(src) {
   return typeof src === "string" && src.length < 1_500_000 && /^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(src);
 }
 
+function isSafeArtwork(src) {
+  if (isSafeImageDataUrl(src)) return true;
+  if (typeof src !== "string") return false;
+  try {
+    const url = new URL(src);
+    return url.protocol === "https:" && (/(^|\.)archive\.org$/i.test(url.hostname) || url.hostname === "coverartarchive.org");
+  } catch {
+    return false;
+  }
+}
+
 function makeImageElement(src, className, alt = "") {
-  if (!isSafeImageDataUrl(src)) return null;
+  if (!isSafeArtwork(src)) return null;
   const image = document.createElement("img");
   image.src = src;
   image.className = className;
   image.alt = alt;
   image.loading = "lazy";
+  image.addEventListener("error", () => {
+    image.src = "./assets/images/icon.png";
+    image.classList.add("song-placeholder");
+  }, {once: true});
   return image;
 }
 
@@ -839,10 +856,16 @@ function updateCurrentSong(song, error = null) {
     byId("current-title").textContent = song.title || song.name;
     byId("current-artist").textContent = [song.artist, song.album].filter(Boolean).join(" · ") || (song.driveFileId ? "Eigene Musik · Cloud" : "Eigene Musik · Lokal");
     const cover = metadata.songCovers[songKey(song)];
-    const safeCover = isSafeImageDataUrl(cover) ? cover : null;
+    const safeCover = isSafeArtwork(cover) ? cover : null;
     byId("player-cover").hidden = !safeCover;
     byId("player-cover-placeholder").hidden = Boolean(safeCover);
-    if (safeCover) byId("player-cover").src = safeCover;
+    if (safeCover) {
+      byId("player-cover").onerror = () => {
+        byId("player-cover").hidden = true;
+        byId("player-cover-placeholder").hidden = false;
+      };
+      byId("player-cover").src = safeCover;
+    }
     byId("progress").value = 0;
     byId("current-time").textContent = "0:00";
     byId("duration").textContent = "0:00";
@@ -927,6 +950,7 @@ async function handleUploads(event) {
   await refreshSongs();
   setStatus(`${count} Song(s) lokal gespeichert${skipped ? ` · ${skipped} Datei(en) übersprungen` : ""}.`);
   if (importedSongIds.length) void genreEnricher?.enqueue(importedSongIds);
+  if (importedSongIds.length) void coverEnricher?.enqueue(importedSongIds);
   if (count && drive?.isConnected()) {
     try { await drive.synchronizeSongs(); }
     catch (error) { console.error(error); }
@@ -1199,7 +1223,21 @@ appReady = initializeApp().then(() => {
     },
     onProgress: updateGenreStatus
   });
+  coverEnricher = createCoverEnricher({
+    getSongs,
+    getCover: song => metadata.songCovers[song.driveFileId || `local-${song.id}`],
+    saveCover: async (song, cover) => {
+      if (cover) metadata = setCoverState(metadata, song.driveFileId || `local-${song.id}`, cover, deviceId);
+      song.coverLookupAt = Date.now();
+      await putSong(song);
+      if (cover) {
+        await persistMetadata();
+        renderAll();
+      }
+    }
+  });
   void genreEnricher.retryMissing();
+  void coverEnricher.retryMissing();
   return true;
 });
 window.MySpotifyAppReady = appReady;
@@ -1230,6 +1268,7 @@ drive = createGoogleDrive({
   refreshLibrary: async () => {
     await refreshSongs();
     void genreEnricher?.retryMissing();
+    void coverEnricher?.retryMissing();
   },
   waitUntilReady: () => appReady,
   setStatus

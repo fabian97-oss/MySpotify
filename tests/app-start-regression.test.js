@@ -17,17 +17,18 @@ test("Google Drive erhält einen definierten Song-Accessor", async () => {
   assert.match(app, /getStoredSongs\s*,/);
 });
 
-test("App- und Modul-Cache-Buster stehen auf Version 2.5.2", async () => {
+test("App- und Modul-Cache-Buster stehen auf Version 2.5.3", async () => {
   const [html, app, drive, worker] = await Promise.all([
     readFile(new URL("index.html", root), "utf8"),
     readFile(new URL("js/app.js", root), "utf8"),
     readFile(new URL("js/google-drive.js", root), "utf8"),
     readFile(new URL("sw.js", root), "utf8")
   ]);
-  assert.match(html, /const appVersion = "2\.5\.2"/);
-  assert.match(app, /google-drive\.js\?v=2\.5\.2/);
-  assert.match(drive, /metadata\.js\?v=2\.5\.2/);
-  assert.match(worker, /myspotify-v19/);
+  assert.match(html, /const appVersion = "2\.5\.3"/);
+  assert.match(app, /google-drive\.js\?v=2\.5\.3/);
+  assert.match(drive, /metadata\.js\?v=2\.5\.3/);
+  assert.match(worker, /myspotify-v20/);
+  assert.match(worker, /cover-enrichment\.js\?v=2\.5\.3/);
   assert.doesNotMatch(worker, /v=2\.2\.1/);
 });
 

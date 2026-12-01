@@ -1,4 +1,9 @@
-# MySpotify 2.3.0
+# MySpotify 2.5.3
+
+## Neu in 2.5.3
+
+- Fehlende Songcover werden nach dem Import und rückwirkend für vorhandene Songs im Hintergrund gesucht und bei eindeutigem Treffer auf mehreren Geräten synchronisiert.
+- MusicBrainz- und Cover-Art-Archive-Abfragen teilen sich einen zentralen Taktgeber, damit parallele Genre- und Cover-Suchen die API nicht überlasten.
 
 ## Technische Verbesserungen
 
@@ -6,8 +11,9 @@
 - Der Player nutzt die Media Session API für Sperrbildschirm, Kopfhörer-/Medientasten, Metadaten und Positionssprünge.
 - Mehrfachimporte zeigen Fortschritt; Suchanfragen werden debounced und über einen kleinen Suchindex auf Metadatenfeldern ausgewertet.
 - Google Identity Services wird erst beim ausdrücklichen Aktivieren von Google Drive geladen. Resumable Uploads fragen bei HTTP 308 ohne `Range` den Upload-Status ab.
-- Fehlende Genres werden im Hintergrund über MusicBrainz ergänzt, sofern Interpret und Titel eindeutig übereinstimmen. Bereits vorhandene Genres bleiben erhalten; Abfragen laufen mit höchstens einer Anfrage pro Sekunde und werden lokal zwischengespeichert.
-- Der Service-Worker-Cache wurde auf `myspotify-v19` aktualisiert.
+- Fehlende Genres werden im Hintergrund über MusicBrainz ergänzt, sofern Interpret und Titel eindeutig übereinstimmen. Bereits vorhandene Genres bleiben erhalten; Metadaten-Abfragen werden zentral auf höchstens eine Anfrage pro 1,1 Sekunden begrenzt.
+- Wenn ID3-Tags kein Cover enthalten, sucht MySpotify im Hintergrund nach einem exakt passenden MusicBrainz-Eintrag und fragt das Cover Art Archive nach einem Frontcover. Vorhandene oder manuell gesetzte Cover werden nicht ersetzt; gefundene Cover-Links werden zwischen Geräten synchronisiert.
+- Der Service-Worker-Cache wurde auf `myspotify-v20` aktualisiert.
 
 ## Neu in 2.3.0
 
@@ -90,6 +96,8 @@ Der Drive-Button zeigt den aktuellen Fehler jetzt direkt unter den Import-Schalt
 Die lokale Bibliothek bleibt die Arbeitskopie. Favoriten, Cover und Playlists besitzen Änderungszeitpunkte und Gerätekennungen. Änderungen werden mit dem Cloud-Stand zusammengeführt, anstatt die lokale Metadaten-Datei blind zu überschreiben. Löschungen werden als Tombstones gespeichert, damit entfernte Cloud-Songs nicht bei jedem Abgleich wieder auftauchen. Die Auflistung von Drive-Dateien verarbeitet alle `nextPageToken`-Seiten. Datei-Uploads nutzen die resumable-upload-API mit 8-MiB-Blöcken und Wiederaufnahme nach temporären Verbindungsfehlern.
 
 Die Zusammenführung ist für die private Nutzung über mehrere eigene Geräte gedacht. Bei zwei nahezu gleichzeitigen Änderungen derselben Playlist gewinnt der neuere Zeitstempel; bei identischen Zeitstempeln entscheidet die Gerätekennung. Unterschiedlich eingestellte Geräteuhren können die Konfliktauflösung beeinflussen. Es handelt sich nicht um ein transaktionales Mehrbenutzersystem.
+
+Für die automatische Genre- und Cover-Suche werden Titel und Interpret fehlender Metadaten an MusicBrainz übermittelt. Cover-Bilder selbst werden vom Cover Art Archive geladen. Die Abfragen laufen nach dem Import im Hintergrund; sie halten den Dateiimport nicht auf.
 
 ## Perspektive: bis zu etwa 10 Freunde
 
