@@ -12,6 +12,7 @@ const normalize = value => String(value || "")
   .trim();
 
 const cleanArtist = value => String(value || "").replace(/\s+-\s+Topic\s*$/i, "").trim();
+export const needsGenreLookup = genre => !String(genre || "").trim() || /^music$/i.test(String(genre).trim());
 
 function quoteLucene(value) {
   return `"${String(value).replace(/[\\"]/g, "\\$&")}"`;
@@ -88,7 +89,7 @@ export function createGenreEnricher({getSongs, saveSong, onProgress = () => {}, 
           queuedSongIds.delete(id);
           if (!songCache.has(id)) songCache = new Map((await getSongs()).map(song => [song.id, song]));
           const song = songCache.get(id);
-          if (!song?.file || song.genre) continue;
+          if (!song?.file || !needsGenreLookup(song.genre)) continue;
           if (song.genreLookupAt && now() - song.genreLookupAt < RETRY_AFTER_MS) continue;
 
           const pause = MIN_REQUEST_INTERVAL_MS - (now() - lastRequestAt);
@@ -123,7 +124,7 @@ export function createGenreEnricher({getSongs, saveSong, onProgress = () => {}, 
     isRunning: () => Boolean(running),
     retryMissing: async () => {
       const songs = await getSongs();
-      return runQueue(songs.filter(song => song.file && !song.genre && (!song.genreLookupAt || now() - song.genreLookupAt >= RETRY_AFTER_MS)).map(song => song.id));
+      return runQueue(songs.filter(song => song.file && needsGenreLookup(song.genre) && (!song.genreLookupAt || now() - song.genreLookupAt >= RETRY_AFTER_MS)).map(song => song.id));
     }
   };
 }
