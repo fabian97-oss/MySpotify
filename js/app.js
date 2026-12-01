@@ -9,6 +9,7 @@ import {
 import {MusicPlayer} from "./player.js?v=2.5.2";
 import {createGoogleDrive} from "./google-drive.js?v=2.5.2";
 import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.2";
+import {createGenreEnricher} from "./genre-enrichment.js?v=2.5.2";
 
 const audio = document.getElementById("audio-player");
 const uploadInput = document.getElementById("music-upload");
@@ -36,6 +37,7 @@ let selectedPlaylistIds = new Set();
 let player;
 let drive;
 let appReady;
+let genreEnricher;
 const objectUrls = new Map();
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
 
@@ -89,6 +91,21 @@ function initializeDriveChoice() {
 
 function setStatus(message) {
   if (statusText) statusText.textContent = message;
+}
+
+function updateGenreStatus(progress) {
+  const status = byId("genre-status");
+  if (!status) return;
+  if (progress.state === "running") {
+    status.hidden = false;
+    status.textContent = `Genres im Hintergrund geprüft: ${progress.checked} geprüft · ${progress.updated} ergänzt · ${progress.pending} warten`;
+  } else if (progress.state === "error") {
+    status.hidden = false;
+    status.textContent = "Genre-Abfrage pausiert. MySpotify versucht es später erneut.";
+  } else if (progress.state === "complete" && progress.checked) {
+    status.hidden = false;
+    status.textContent = `Genre-Abgleich abgeschlossen · ${progress.updated} Genre(s) ergänzt.`;
+  }
 }
 
 function songKey(song) {
@@ -882,6 +899,7 @@ async function handleUploads(event) {
   if (!files.length) return;
   let count = 0;
   let skipped = 0;
+  const importedSongIds = [];
   setStatus(`Importiere 0/${files.length} Datei(en) …`);
   for (const [index, file] of files.entries()) {
     if (!isAudioFile(file)) {
@@ -893,6 +911,7 @@ async function handleUploads(event) {
       const cover = await coverToDataUrl(parsed.cover);
       const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: parsed.artist, album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, file, addedAt: Date.now()};
       const id = await addSong(song);
+      importedSongIds.push(id);
       if (cover) {
         metadata = setCoverState(metadata, `local-${id}`, cover, deviceId);
         await persistMetadata(false);
@@ -906,6 +925,7 @@ async function handleUploads(event) {
   }
   await refreshSongs();
   setStatus(`${count} Song(s) lokal gespeichert${skipped ? ` · ${skipped} Datei(en) übersprungen` : ""}.`);
+  if (importedSongIds.length) void genreEnricher?.enqueue(importedSongIds);
   if (count && drive?.isConnected()) {
     try { await drive.synchronizeSongs(); }
     catch (error) { console.error(error); }
@@ -1163,6 +1183,17 @@ async function backfillSongMetadata() {
 // das Binden der UI-Events. Der HTML-Bootstrap wartet auf genau dieses Promise.
 appReady = initializeApp().then(() => {
   bindEvents();
+  genreEnricher = createGenreEnricher({
+    getSongs,
+    saveSong: async song => {
+      await putSong(song);
+      const current = songs.find(item => item.id === song.id);
+      if (current) current.genre = song.genre;
+      renderAll();
+    },
+    onProgress: updateGenreStatus
+  });
+  void genreEnricher.retryMissing();
   return true;
 });
 window.MySpotifyAppReady = appReady;
@@ -1190,7 +1221,10 @@ drive = createGoogleDrive({
     await putSong(song);
   },
   deleteLocalSong: removeSong,
-  refreshLibrary: refreshSongs,
+  refreshLibrary: async () => {
+    await refreshSongs();
+    void genreEnricher?.retryMissing();
+  },
   waitUntilReady: () => appReady,
   setStatus
 });

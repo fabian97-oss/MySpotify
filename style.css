@@ -214,6 +214,7 @@ input[type="range"] { accent-color: var(--green); cursor: pointer; }
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+.genre-status { min-height: 0; margin: -14px 0 18px; color: #a9c5b1; font-size: 11px; line-height: 1.4; }
 .drive-status[data-state="error"] { color: #ff9aa9; }
 .drive-status[data-state="ready"] { color: #9ee9b6; }
 .drive-button:disabled { opacity: .65; cursor: wait; transform: none; }

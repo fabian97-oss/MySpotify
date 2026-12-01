@@ -6,7 +6,8 @@
 - Der Player nutzt die Media Session API für Sperrbildschirm, Kopfhörer-/Medientasten, Metadaten und Positionssprünge.
 - Mehrfachimporte zeigen Fortschritt; Suchanfragen werden debounced und über einen kleinen Suchindex auf Metadatenfeldern ausgewertet.
 - Google Identity Services wird erst beim ausdrücklichen Aktivieren von Google Drive geladen. Resumable Uploads fragen bei HTTP 308 ohne `Range` den Upload-Status ab.
-- Der Service-Worker-Cache wurde auf `myspotify-v15` aktualisiert.
+- Fehlende Genres werden im Hintergrund über MusicBrainz ergänzt, sofern Interpret und Titel eindeutig übereinstimmen. Bereits vorhandene Genres bleiben erhalten; Abfragen laufen mit höchstens einer Anfrage pro Sekunde und werden lokal zwischengespeichert.
+- Der Service-Worker-Cache wurde auf `myspotify-v19` aktualisiert.
 
 ## Neu in 2.3.0
 

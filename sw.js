@@ -1,4 +1,4 @@
-const CACHE_NAME = "myspotify-v18";
+const CACHE_NAME = "myspotify-v19";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const APP_SHELL = [
   "./js/player.js?v=2.5.2",
   "./js/google-drive.js?v=2.5.2",
   "./js/audio-metadata.js?v=2.5.2",
+  "./js/genre-enrichment.js?v=2.5.2",
   "./assets/images/icon.png"
 ];
 
