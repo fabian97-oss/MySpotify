@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {filenameFallback, readAudioMetadata} from "../js/audio-metadata.js";
+import {filenameFallback, readAudioMetadata, cleanArtistName} from "../js/audio-metadata.js";
 
 test("fehlende ID3-Metadaten fallen sinnvoll auf den Dateinamen zurück", async () => {
   const file = new File([new Uint8Array([0, 1, 2])], "The_Beatles-01-Help.mp3", {type: "audio/mpeg"});
@@ -9,6 +9,11 @@ test("fehlende ID3-Metadaten fallen sinnvoll auf den Dateinamen zurück", async 
   assert.equal(metadata.artist, "The Beatles");
   assert.equal(metadata.title, "The Beatles 01 Help");
   assert.equal(metadata.cover, null);
+});
+
+test("YouTube-Topic-Suffix wird aus dem Interpret entfernt", () => {
+  assert.equal(cleanArtistName("Gustav - Topic"), "Gustav");
+  assert.equal(cleanArtistName("Peter Fox"), "Peter Fox");
 });
 
 test("ID3-TIT2 und TPE1 werden ohne vollständiges Audio-Laden gelesen", async () => {

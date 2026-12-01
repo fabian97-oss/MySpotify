@@ -15,7 +15,7 @@ test("MusicBrainz genre lookup accepts only an exact title and artist match", as
       : Response.json({id: "right", genres: [{name: "Synth-pop", count: 8}]});
   };
   try {
-    const result = await lookupMusicBrainzGenre({title: "Song", artist: "Artist"});
+    const result = await lookupMusicBrainzGenre({title: "Song", artist: "Artist - Topic"});
     assert.deepEqual(result, {genre: "Synth-pop", matched: true});
     assert.equal(calls.length, 2);
     assert.match(calls[0], /recording/);

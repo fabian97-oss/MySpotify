@@ -11,6 +11,8 @@ const normalize = value => String(value || "")
   .replace(/[^a-z0-9]+/g, " ")
   .trim();
 
+const cleanArtist = value => String(value || "").replace(/\s+-\s+Topic\s*$/i, "").trim();
+
 function quoteLucene(value) {
   return `"${String(value).replace(/[\\"]/g, "\\$&")}"`;
 }
@@ -39,7 +41,7 @@ async function fetchJson(url, signal) {
 
 export async function lookupMusicBrainzGenre(song, {signal} = {}) {
   const title = song?.title || song?.name;
-  const artist = song?.artist;
+  const artist = cleanArtist(song?.artist);
   if (!title || !artist || artist === "Unbekannter Interpret") return {genre: "", matched: false};
 
   const query = `recording:${quoteLucene(title)} AND artist:${quoteLucene(artist)}`;
@@ -49,7 +51,7 @@ export async function lookupMusicBrainzGenre(song, {signal} = {}) {
   const wantedArtist = normalize(artist);
   const match = (results.recordings || []).find(recording =>
     normalize(recording.title) === wantedTitle
-    && normalize(creditedArtist(recording["artist-credit"])) === wantedArtist
+    && normalize(cleanArtist(creditedArtist(recording["artist-credit"]))) === wantedArtist
     && Number(recording.score) >= 90
   );
   if (!match?.id) return {genre: "", matched: false};

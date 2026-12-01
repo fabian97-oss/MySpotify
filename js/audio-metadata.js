@@ -43,6 +43,10 @@ export function filenameFallback(name = "") {
   return (match ? match[2].trim() : base.replace(/[._-]+/g, " ").trim()) || "Unbekannter Titel";
 }
 
+export function cleanArtistName(name = "") {
+  return String(name).replace(/\s+-\s+Topic\s*$/i, "").trim();
+}
+
 function filenameArtist(name = "") {
   const base = String(name).replace(EXTENSION_RE, "").trim();
   return base.match(/^\s*(?:\d{1,3}[ ._-]+)?(.+?)\s+-\s+(.+)\s*$/)?.[1]?.trim()
@@ -51,7 +55,7 @@ function filenameArtist(name = "") {
 }
 
 export async function readAudioMetadata(file) {
-  const fallback = {title: filenameFallback(file?.name), artist: filenameArtist(file?.name), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
+  const fallback = {title: filenameFallback(file?.name), artist: cleanArtistName(filenameArtist(file?.name)), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
   if (!file?.slice) return fallback;
   const head = new Uint8Array(await file.slice(0, Math.min(file.size || 0, 16 * 1024 * 1024)).arrayBuffer());
   if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return fallback;
@@ -66,7 +70,10 @@ export async function readAudioMetadata(file) {
     if (!size) break;
     const payload = head.subarray(offset + 10, Math.min(end, offset + 10 + size));
     const map = {TIT2: "title", TPE1: "artist", TALB: "album", TCON: "genre", TRCK: "track", TYER: "year", TDRC: "year"};
-    if (map[id]) result[map[id]] = decodeFrameValue(payload) || result[map[id]];
+    if (map[id]) {
+      const value = decodeFrameValue(payload);
+      if (value) result[map[id]] = map[id] === "artist" ? cleanArtistName(value) : value;
+    }
     if (id === "APIC") result.cover = parsePicture(payload);
     offset += 10 + size;
   }

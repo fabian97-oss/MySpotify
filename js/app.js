@@ -8,7 +8,7 @@ import {
 } from "./metadata.js?v=2.5.2";
 import {MusicPlayer} from "./player.js?v=2.5.2";
 import {createGoogleDrive} from "./google-drive.js?v=2.5.2";
-import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.2";
+import {readAudioMetadata, coverToDataUrl, cleanArtistName} from "./audio-metadata.js?v=2.5.2";
 import {createGenreEnricher} from "./genre-enrichment.js?v=2.5.2";
 
 const audio = document.getElementById("audio-player");
@@ -1150,7 +1150,7 @@ async function initializeApp() {
 
 async function backfillSongMetadata() {
   const stored = await getSongs();
-  const candidates = stored.filter(song => song.file && (!song.artist || !song.title || !song.album || !song.genre || !song.track || !song.year || (!metadata.songCovers[song.driveFileId || `local-${song.id}`] && !song.embeddedCoverScanned)));
+  const candidates = stored.filter(song => song.file && (!song.artist || /\s+-\s+Topic\s*$/i.test(song.artist) || !song.title || !song.album || !song.genre || !song.track || !song.year || (!metadata.songCovers[song.driveFileId || `local-${song.id}`] && !song.embeddedCoverScanned)));
   let changed = 0;
   for (const [index, song] of candidates.entries()) {
     setStatus(`Lese Musik-Infos ${index + 1}/${candidates.length} …`);
@@ -1158,7 +1158,9 @@ async function backfillSongMetadata() {
       const tags = await readAudioMetadata(song.file);
       song.title ||= tags.title;
       song.name ||= tags.title;
-      song.artist ||= tags.artist;
+      const originalArtist = song.artist;
+      song.artist = cleanArtistName(song.artist || tags.artist);
+      if (song.artist !== originalArtist && !song.genre) delete song.genreLookupAt;
       song.album ||= tags.album;
       song.genre ||= tags.genre;
       song.track ||= tags.track;
