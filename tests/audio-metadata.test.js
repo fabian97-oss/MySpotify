@@ -26,4 +26,5 @@ test("ID3-TIT2 und TPE1 werden ohne vollständiges Audio-Laden gelesen", async (
   const metadata = await readAudioMetadata(new File([header, frames, new Uint8Array(20_000_000)], "fallback.mp3"));
   assert.equal(metadata.title, "Titel");
   assert.equal(metadata.artist, "Interpret");
+  assert.deepEqual(metadata.id3Fields, ["title", "artist"]);
 });

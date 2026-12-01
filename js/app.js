@@ -40,6 +40,7 @@ let appReady;
 let genreEnricher;
 const objectUrls = new Map();
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
+const ID3_SCAN_VERSION = 1;
 
 function getDriveChoice() {
   try {
@@ -909,7 +910,7 @@ async function handleUploads(event) {
     try {
       const parsed = await readAudioMetadata(file);
       const cover = await coverToDataUrl(parsed.cover);
-      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: parsed.artist, album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, file, addedAt: Date.now()};
+      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: parsed.artist, album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, id3ScanVersion: ID3_SCAN_VERSION, embeddedCoverScanned: true, file, addedAt: Date.now()};
       const id = await addSong(song);
       importedSongIds.push(id);
       if (cover) {
@@ -1150,21 +1151,24 @@ async function initializeApp() {
 
 async function backfillSongMetadata() {
   const stored = await getSongs();
-  const candidates = stored.filter(song => song.file && (!song.artist || /\s+-\s+Topic\s*$/i.test(song.artist) || !song.title || !song.album || needsGenreLookup(song.genre) || !song.track || !song.year || (!metadata.songCovers[song.driveFileId || `local-${song.id}`] && !song.embeddedCoverScanned)));
+  const candidates = stored.filter(song => song.file && (song.id3ScanVersion !== ID3_SCAN_VERSION || !song.artist || /\s+-\s+Topic\s*$/i.test(song.artist) || !song.title || !song.album || needsGenreLookup(song.genre) || !song.track || !song.year || (!metadata.songCovers[song.driveFileId || `local-${song.id}`] && !song.embeddedCoverScanned)));
   let changed = 0;
   for (const [index, song] of candidates.entries()) {
     setStatus(`Lese Musik-Infos ${index + 1}/${candidates.length} …`);
     try {
       const tags = await readAudioMetadata(song.file);
-      song.title ||= tags.title;
-      song.name ||= tags.title;
+      const hasTag = field => tags.id3Fields.includes(field);
+      song.title = hasTag("title") ? tags.title : song.title || tags.title;
+      if (hasTag("title")) song.name = tags.title;
+      else song.name ||= tags.title;
       const originalArtist = song.artist;
-      song.artist = cleanArtistName(song.artist || tags.artist);
+      song.artist = cleanArtistName(hasTag("artist") ? tags.artist : song.artist || tags.artist);
       if (song.artist !== originalArtist && needsGenreLookup(song.genre)) delete song.genreLookupAt;
-      song.album ||= tags.album;
-      song.genre ||= tags.genre;
-      song.track ||= tags.track;
-      song.year ||= tags.year;
+      song.album = hasTag("album") ? tags.album : song.album || tags.album;
+      song.genre = hasTag("genre") ? tags.genre : song.genre || tags.genre;
+      song.track = hasTag("track") ? tags.track : song.track || tags.track;
+      song.year = hasTag("year") ? tags.year : song.year || tags.year;
+      song.id3ScanVersion = ID3_SCAN_VERSION;
       song.embeddedCoverScanned = true;
       await putSong(song);
       const key = song.driveFileId || `local-${song.id}`;

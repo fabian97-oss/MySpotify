@@ -499,6 +499,8 @@ export function createGoogleDrive({
           genre: tags.genre,
           track: tags.track,
           year: tags.year,
+          id3ScanVersion: 1,
+          embeddedCoverScanned: true,
           file: audioFile,
           driveFileId: file.id,
           addedAt: Date.now()

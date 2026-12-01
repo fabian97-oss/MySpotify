@@ -56,13 +56,14 @@ function filenameArtist(name = "") {
 
 export async function readAudioMetadata(file) {
   const fallback = {title: filenameFallback(file?.name), artist: cleanArtistName(filenameArtist(file?.name)), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
-  if (!file?.slice) return fallback;
+  if (!file?.slice) return {...fallback, id3Fields: []};
   const head = new Uint8Array(await file.slice(0, Math.min(file.size || 0, 16 * 1024 * 1024)).arrayBuffer());
-  if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return fallback;
+  if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return {...fallback, id3Fields: []};
   const version = head[3];
   const tagSize = version === 4 ? decodeSynchsafe(head.subarray(6, 10)) : ((head[6] << 24) | (head[7] << 16) | (head[8] << 8) | head[9]) >>> 0;
   const end = Math.min(head.length, 10 + tagSize);
   const result = {...fallback};
+  const id3Fields = new Set();
   for (let offset = 10; offset + 10 <= end;) {
     const id = new TextDecoder().decode(head.subarray(offset, offset + 4));
     if (!/^[A-Z0-9]{4}$/.test(id)) break;
@@ -72,12 +73,15 @@ export async function readAudioMetadata(file) {
     const map = {TIT2: "title", TPE1: "artist", TALB: "album", TCON: "genre", TRCK: "track", TYER: "year", TDRC: "year"};
     if (map[id]) {
       const value = decodeFrameValue(payload);
-      if (value) result[map[id]] = map[id] === "artist" ? cleanArtistName(value) : value;
+      if (value) {
+        result[map[id]] = map[id] === "artist" ? cleanArtistName(value) : value;
+        id3Fields.add(map[id]);
+      }
     }
     if (id === "APIC") result.cover = parsePicture(payload);
     offset += 10 + size;
   }
-  return result;
+  return {...result, id3Fields: [...id3Fields]};
 }
 
 export async function coverToDataUrl(cover) {
