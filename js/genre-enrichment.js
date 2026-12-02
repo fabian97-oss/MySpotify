@@ -1,4 +1,4 @@
-import {fetchMusicMetadataJson} from "./music-enrichment-requests.js?v=2.5.3";
+import {fetchMusicMetadataJson} from "./music-enrichment-requests.js?v=2.6.0";
 
 const API_ROOT = "https://musicbrainz.org/ws/2";
 const MIN_REQUEST_INTERVAL_MS = 1100;

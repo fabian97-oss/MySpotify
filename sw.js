@@ -1,18 +1,21 @@
-const CACHE_NAME = "myspotify-v20";
+const CACHE_NAME = "myspotify-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./style.css?v=2.5.3",
-  "./manifest.json?v=2.5.3",
-  "./js/app.js?v=2.5.3",
-  "./js/database.js?v=2.5.3",
-  "./js/metadata.js?v=2.5.3",
-  "./js/player.js?v=2.5.3",
-  "./js/google-drive.js?v=2.5.3",
-  "./js/audio-metadata.js?v=2.5.3",
-  "./js/genre-enrichment.js?v=2.5.3",
-  "./js/cover-enrichment.js?v=2.5.3",
-  "./js/music-enrichment-requests.js?v=2.5.3",
+  "./style.css?v=2.6.0",
+  "./manifest.json?v=2.6.0",
+  "./js/app.js?v=2.6.0",
+  "./js/database.js?v=2.6.0",
+  "./js/metadata.js?v=2.6.0",
+  "./js/player.js?v=2.6.0",
+  "./js/google-drive.js?v=2.6.0",
+  "./js/audio-metadata.js?v=2.6.0",
+  "./js/genre-enrichment.js?v=2.6.0",
+  "./js/cover-enrichment.js?v=2.6.0",
+  "./js/music-enrichment-requests.js?v=2.6.0",
+  "./js/audio-source.js?v=2.6.0",
+  "./js/library-model.js?v=2.6.0",
+  "./js/playback-history.js?v=2.6.0",
   "./assets/images/icon.png"
 ];
 

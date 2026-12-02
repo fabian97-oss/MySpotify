@@ -1,0 +1,83 @@
+export const UNKNOWN_ARTIST = "Unbekannter Interpret";
+
+export function normalizeLibraryName(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("de-DE");
+}
+
+export function getSongArtist(song) {
+  return String(song?.artist || song?.albumArtist || "").trim() || UNKNOWN_ARTIST;
+}
+
+export function buildArtistGroups(songs = []) {
+  const groups = new Map();
+  for (const song of songs) {
+    const name = getSongArtist(song);
+    const key = normalizeLibraryName(name);
+    if (!groups.has(key)) groups.set(key, {key, name, songs: []});
+    const group = groups.get(key);
+    group.songs.push(song);
+    if (group.name === UNKNOWN_ARTIST && name !== UNKNOWN_ARTIST) group.name = name;
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "de", {sensitivity: "base"}));
+}
+
+export function sortAlbumSongs(songs = []) {
+  const trackNumber = song => {
+    const match = String(song.track || "").match(/\d+/);
+    return match ? Number(match[0]) : null;
+  };
+  return [...songs].sort((a, b) => {
+    const aTrack = trackNumber(a);
+    const bTrack = trackNumber(b);
+    if (aTrack != null && bTrack != null && aTrack !== bTrack) return aTrack - bTrack;
+    if (aTrack != null && bTrack == null) return -1;
+    if (aTrack == null && bTrack != null) return 1;
+    return String(a.title || a.name).localeCompare(String(b.title || b.name), "de", {sensitivity: "base"});
+  });
+}
+
+export function buildAlbumGroups(songs = []) {
+  const groups = new Map();
+  for (const song of songs) {
+    const name = String(song.album || "").trim();
+    if (!name || /^unbekanntes album$/i.test(name)) continue;
+    const artist = String(song.albumArtist || song.artist || "").trim() || UNKNOWN_ARTIST;
+    const key = `${normalizeLibraryName(artist)}\u0000${normalizeLibraryName(name)}`;
+    if (!groups.has(key)) groups.set(key, {key, name, artist, year: song.year || "", cover: song.cover || null, songs: []});
+    const group = groups.get(key);
+    group.songs.push(song);
+    if (!group.cover && song.cover) group.cover = song.cover;
+    if (!group.year && song.year) group.year = song.year;
+  }
+  return [...groups.values()].map(group => ({...group, songs: sortAlbumSongs(group.songs)}))
+    .sort((a, b) => a.name.localeCompare(b.name, "de", {sensitivity: "base"}) || a.artist.localeCompare(b.artist, "de", {sensitivity: "base"}));
+}
+
+export function getTopPlayed(events = [], songs = [], limit = 20) {
+  const songMap = new Map(songs.map(song => [String(song.id), song]));
+  const counts = new Map();
+  for (const event of events) counts.set(String(event.songId), (counts.get(String(event.songId)) || 0) + 1);
+  return [...counts].map(([id, count]) => ({song: songMap.get(id), count}))
+    .filter(item => item.song)
+    .sort((a, b) => b.count - a.count || String(a.song.title || a.song.name).localeCompare(String(b.song.title || b.song.name), "de", {sensitivity: "base"}))
+    .slice(0, limit);
+}
+
+export function getRecentlyPlayed(events = [], songs = [], limit = 12) {
+  const songMap = new Map(songs.map(song => [String(song.id), song]));
+  const seen = new Set();
+  const result = [];
+  for (const event of [...events].sort((a, b) => b.playedAt - a.playedAt)) {
+    const id = String(event.songId);
+    if (seen.has(id) || !songMap.has(id)) continue;
+    seen.add(id);
+    result.push({song: songMap.get(id), playedAt: event.playedAt});
+    if (result.length >= limit) break;
+  }
+  return result;
+}

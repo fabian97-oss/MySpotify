@@ -1,5 +1,6 @@
-import {mergeMetadata} from "./metadata.js?v=2.5.3";
-import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.5.3";
+import {mergeMetadata} from "./metadata.js?v=2.6.0";
+import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.6.0";
+import {inferAudioMimeType} from "./audio-source.js?v=2.6.0";
 
 const GOOGLE_CLIENT_ID = "549476284025-chhtts628n343481h3ipoomikrkmem2q.apps.googleusercontent.com";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -60,12 +61,7 @@ const wait = milliseconds => new Promise(resolve => setTimeout(resolve, millisec
 const audioExtensions = /\.(mp3|wav|ogg|m4a|aac|flac|opus|aiff|wma)$/i;
 
 function getAudioMimeType(file) {
-  if (file?.type?.startsWith("audio/")) return file.type;
-  const extension = String(file?.name || "").split(".").pop()?.toLowerCase();
-  return ({
-    mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4",
-    aac: "audio/aac", flac: "audio/flac", opus: "audio/opus", aiff: "audio/aiff", wma: "audio/x-ms-wma"
-  })[extension] || "application/octet-stream";
+  return inferAudioMimeType(file?.name, file?.type);
 }
 
 function isAudioFile(file) {
@@ -489,18 +485,20 @@ export function createGoogleDrive({
           throw error;
         }
         const safeFileName = file.name || `MySpotify-${Date.now()}`;
-        const audioFile = new File([blob], safeFileName, {type: file.mimeType || blob.type || "application/octet-stream"});
+        const audioFile = new File([blob], safeFileName, {type: inferAudioMimeType(safeFileName, file.mimeType || blob.type)});
         const tags = await readAudioMetadata(audioFile);
         await saveDownloadedSong({
           name: tags.title || safeFileName.replace(/\.[^/.]+$/, ""),
           title: tags.title,
           artist: tags.artist,
+          albumArtist: tags.albumArtist || "",
           album: tags.album,
           genre: tags.genre,
           track: tags.track,
           year: tags.year,
           id3ScanVersion: 1,
           embeddedCoverScanned: true,
+          fileName: audioFile.name,
           file: audioFile,
           driveFileId: file.id,
           addedAt: Date.now()
