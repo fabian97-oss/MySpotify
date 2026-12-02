@@ -1,4 +1,4 @@
-const CACHE_NAME = "myspotify-v21";
+const CACHE_NAME = "myspotify-v22";
 const APP_SHELL = [
   "./",
   "./index.html",
