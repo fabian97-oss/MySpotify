@@ -37,7 +37,7 @@ export function fisherYatesShuffle(items, randomInt = secureRandomInt) {
 }
 
 export class MusicPlayer {
-  constructor(audio, getSongById, onChange = () => {}, onQueueChange = () => {}, randomInt = secureRandomInt) {
+  constructor(audio, getSongById, onChange = () => {}, onQueueChange = () => {}, randomInt = secureRandomInt, onTrackEnded = () => {}) {
     this.audio = audio;
     this.randomInt = randomInt;
     this.getSongById = getSongById;
@@ -50,7 +50,10 @@ export class MusicPlayer {
     this.shuffle = false;
     this.repeat = "off"; // off | all | one
 
-    this.audio.addEventListener("ended", () => this.handleEnded());
+    this.audio.addEventListener("ended", () => {
+      onTrackEnded(this.currentSongId);
+      this.handleEnded();
+    });
     this.audio.addEventListener("play", () => this.updateMediaSessionState());
     this.audio.addEventListener("pause", () => this.updateMediaSessionState());
     this.audio.addEventListener("timeupdate", () => this.updateMediaSessionPosition());

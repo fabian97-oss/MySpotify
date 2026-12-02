@@ -54,8 +54,12 @@ function filenameArtist(name = "") {
     || "Unbekannter Interpret";
 }
 
-export async function readAudioMetadata(file) {
-  const fallback = {title: filenameFallback(file?.name), artist: cleanArtistName(filenameArtist(file?.name)), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
+function fallbackMetadata(file) {
+  return {title: filenameFallback(file?.name), artist: cleanArtistName(filenameArtist(file?.name)), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
+}
+
+async function readAudioMetadataUnchecked(file) {
+  const fallback = fallbackMetadata(file);
   if (!file?.slice) return {...fallback, id3Fields: []};
   const head = new Uint8Array(await file.slice(0, Math.min(file.size || 0, 16 * 1024 * 1024)).arrayBuffer());
   if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return {...fallback, id3Fields: []};
@@ -70,7 +74,7 @@ export async function readAudioMetadata(file) {
     const size = version === 4 ? decodeSynchsafe(head.subarray(offset + 4, offset + 8)) : ((head[offset + 4] << 24) | (head[offset + 5] << 16) | (head[offset + 6] << 8) | head[offset + 7]) >>> 0;
     if (!size) break;
     const payload = head.subarray(offset + 10, Math.min(end, offset + 10 + size));
-    const map = {TIT2: "title", TPE1: "artist", TALB: "album", TCON: "genre", TRCK: "track", TYER: "year", TDRC: "year"};
+    const map = {TIT2: "title", TPE1: "artist", TPE2: "albumArtist", TALB: "album", TCON: "genre", TRCK: "track", TYER: "year", TDRC: "year"};
     if (map[id]) {
       const value = decodeFrameValue(payload);
       if (value) {
@@ -82,6 +86,16 @@ export async function readAudioMetadata(file) {
     offset += 10 + size;
   }
   return {...result, id3Fields: [...id3Fields]};
+}
+
+export async function readAudioMetadata(file) {
+  try {
+    return await readAudioMetadataUnchecked(file);
+  } catch (error) {
+    // ID3-Parsing ist Zusatzinformation. Ein Tag-Lesefehler darf den Import der
+    // eigentlichen Audiodatei nicht verhindern.
+    return {...fallbackMetadata(file), id3Fields: [], metadataReadError: error?.message || String(error)};
+  }
 }
 
 export async function coverToDataUrl(cover) {
