@@ -283,7 +283,7 @@ async function refreshSongs() {
       url = URL.createObjectURL(file);
       objectUrls.set(song.id, url);
     }
-    return {...song, file, fileName: song.fileName || song.file?.name || "", url, cover: metadata.songCovers[song.driveFileId || `local-${song.id}`] || null};
+    return {...song, file, fileName: song.fileName || song.file?.name || file?.name || "", url, cover: metadata.songCovers[song.driveFileId || `local-${song.id}`] || null};
   });
   searchIndex.clear();
   for (const song of songs) searchIndex.set(song.id, [song.title, song.name, song.artist, song.albumArtist, song.album, song.genre, song.year].filter(Boolean).join(" ").toLocaleLowerCase("de-DE"));

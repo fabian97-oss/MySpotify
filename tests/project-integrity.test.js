@@ -28,6 +28,12 @@ test("App-Shell enthält jedes direkt importierte App-Modul", async () => {
   }
 });
 
+test("Service-Worker-Cache wurde für das Audioformat-Fix aktualisiert", async () => {
+  const worker = await readFile(path.join(root, "sw.js"), "utf8");
+  assert.match(worker, /const CACHE_NAME = ["']myspotify-v22["'];/);
+  assert.doesNotMatch(worker, /const CACHE_NAME = ["']myspotify-v21["'];/);
+});
+
 test("index.html hat keine doppelten IDs und 2.6.0-Metadaten", async () => {
   const [html, pkg, diagnose] = await Promise.all([
     readFile(path.join(root, "index.html"), "utf8"),

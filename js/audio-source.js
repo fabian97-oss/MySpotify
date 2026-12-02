@@ -37,8 +37,10 @@ export function makePlayableAudioFile(file, fallbackName = "") {
 }
 
 export function playbackErrorMessage(audioError, file) {
+  const audioFile = file?.file && typeof file.file.slice === "function" ? file.file : file;
+  const fileName = file?.fileName || audioFile?.name || "";
   if (audioError?.code === 4) {
-    const mime = inferAudioMimeType(file?.name, file?.type);
+    const mime = inferAudioMimeType(fileName, audioFile?.type);
     return `Dieses Audioformat (${mime}) kann dieser Browser nicht abspielen. Die Datei bleibt gespeichert; öffne MySpotify in einem Browser mit Formatunterstützung oder wandle die Datei in MP3/AAC um.`;
   }
   if (audioError?.code === 3) return "Die Audiodatei ist beschädigt oder konnte nicht vollständig decodiert werden.";
