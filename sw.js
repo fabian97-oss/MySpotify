@@ -1,4 +1,4 @@
-const CACHE_NAME = "myspotify-v24";
+const CACHE_NAME = "myspotify-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -16,6 +16,8 @@ const APP_SHELL = [
   "./js/audio-source.js?v=2.6.0",
   "./js/library-model.js?v=2.6.0",
   "./js/playback-history.js?v=2.6.0",
+  "./js/volume-controller.js?v=2.6.0",
+  "./js/wrapped.js?v=2.6.0",
   "./assets/images/icon.png"
 ];
 

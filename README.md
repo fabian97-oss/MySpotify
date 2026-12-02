@@ -9,9 +9,11 @@
 - Audiodaten werden als Blob mit separat gesichertem Originaldateinamen abgelegt. Schreibvorgänge für Songs nutzen nach Möglichkeit strikte IndexedDB-Dauerhaftigkeit und prüfen die gespeicherte Bytezahl nach dem Import.
 - Der rückwirkende ID3-Scan wird nach erfolgreichem Lauf nicht bei jedem App-Start erneut ausgeführt. Er hält dadurch den Start mobiler Geräte nicht mit wiederholtem Schreiben großer Audiodateien auf.
 - Hörstatistik wird im vorhandenen IndexedDB-`settings`-Store gespeichert und auf 500 Einträge begrenzt. Das Datenbankschema wird nicht verändert; vorhandene Songs, Playlists und Cover werden nicht migriert oder gelöscht.
+- Jahreswerte für „MySpotify Wrapped“ werden fortlaufend separat gespeichert. Sie zeigen gehörte Minuten, Wiedergaben, Künstler, Songs, Genres, Alben und den aktivsten Monat; ältere Hörereignisse werden beim ersten Öffnen näherungsweise übernommen.
+- Der Lautstärkeregler speichert die Einstellung lokal und nutzt bei Browsern, die `HTMLMediaElement.volume` nicht unterstützen, nach Möglichkeit Web Audio als Lautstärke-Fallback. Auf iOS können Browser- und Audioformatgrenzen die Regelung weiterhin einschränken.
 - Fehlende Songcover werden nach dem Import und rückwirkend für vorhandene Songs im Hintergrund gesucht und bei eindeutigem Treffer auf mehreren Geräten synchronisiert.
 - Beim App-Start und vor neuen Imports wird, sofern der Browser es unterstützt, persistenter Gerätespeicher angefordert. Fehler und unvollständige Speicherung werden im Importstatus angezeigt.
-- Der Service-Worker-Cache wurde auf `myspotify-v24` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
+- Der Service-Worker-Cache wurde auf `myspotify-v25` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
 
 ## Technische Verbesserungen
 

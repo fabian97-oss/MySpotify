@@ -37,12 +37,13 @@ export function fisherYatesShuffle(items, randomInt = secureRandomInt) {
 }
 
 export class MusicPlayer {
-  constructor(audio, getSongById, onChange = () => {}, onQueueChange = () => {}, randomInt = secureRandomInt, onTrackEnded = () => {}) {
+  constructor(audio, getSongById, onChange = () => {}, onQueueChange = () => {}, randomInt = secureRandomInt, onTrackEnded = () => {}, beforePlay = () => {}) {
     this.audio = audio;
     this.randomInt = randomInt;
     this.getSongById = getSongById;
     this.onChange = onChange;
     this.onQueueChange = onQueueChange;
+    this.beforePlay = beforePlay;
     this.queueIds = [];
     this.sourceQueueIds = [];
     this.queueIndex = -1;
@@ -126,6 +127,7 @@ export class MusicPlayer {
       navigator.mediaSession.metadata = new MediaMetadata({title: song.title || song.name, artist: song.artist || "Unbekannter Interpret", album: song.album || "Unbekanntes Album", artwork: song.cover ? [{src: song.cover}] : []});
     }
     try {
+      this.preparePlayback();
       await this.audio.play();
     } catch (error) {
       this.onChange(song, error);
@@ -141,11 +143,18 @@ export class MusicPlayer {
       return;
     }
     if (this.audio.paused) {
-      try { await this.audio.play(); }
+      try { this.preparePlayback(); await this.audio.play(); }
       catch (error) { this.onChange(this.currentSong, error); }
     } else {
       this.audio.pause();
     }
+  }
+
+  preparePlayback() {
+    try {
+      const resumed = this.beforePlay();
+      if (resumed && typeof resumed.catch === "function") void resumed.catch(() => {});
+    } catch {}
   }
 
   async next() {

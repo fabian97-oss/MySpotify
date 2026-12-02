@@ -116,10 +116,27 @@
       <div class="home-music-row"><div class="section-heading"><div><p class="eyebrow">DEINE HÖRSTATISTIK</p><h2>Deine meistgespielten Songs</h2></div></div><div id="most-played-list" class="horizontal-music-grid"></div></div>
       <div class="home-music-row"><div class="section-heading"><div><p class="eyebrow">FRISCH IMPORTIERT</p><h2>Zuletzt hinzugefügt</h2></div></div><div id="recently-added-list" class="horizontal-music-grid"></div></div>
       <button id="open-statistics" class="secondary-button" type="button">Alle Statistiken öffnen</button>
+      <button id="open-wrapped" class="wrapped-launch-button" type="button">✨ Mein MySpotify Wrapped</button>
     </section>
     <section id="statistics-section" class="statistics-section" aria-labelledby="statistics-heading" hidden>
       <button id="statistics-back" class="secondary-button" type="button">← Zurück zur Mediathek</button>
       <div class="section-heading"><div><p class="eyebrow">DEIN HÖRVERLAUF</p><h2 id="statistics-heading">Musikstatistik</h2><p id="statistics-summary" class="muted-text"></p></div></div><div id="statistics-list" class="statistics-list"></div>
+      <button id="wrapped-from-statistics" class="wrapped-launch-button" type="button">✨ Jahresrückblick ansehen</button>
+    </section>
+    <section id="wrapped-section" class="wrapped-section" aria-labelledby="wrapped-heading" hidden>
+      <button id="wrapped-back" class="secondary-button" type="button">← Zurück</button>
+      <div class="wrapped-toolbar">
+        <div><p class="eyebrow">DEIN MUSIKJAHR</p><h2 id="wrapped-heading">MySpotify Wrapped</h2></div>
+        <label class="wrapped-year-label" for="wrapped-year">Jahr <select id="wrapped-year"></select></label>
+      </div>
+      <div id="wrapped-story" class="wrapped-story" aria-live="polite"></div>
+      <div class="wrapped-navigation">
+        <button id="wrapped-previous" class="secondary-button" type="button">← Zurück</button>
+        <span id="wrapped-step" class="muted-text" aria-live="polite"></span>
+        <button id="wrapped-next" class="primary-button" type="button">Weiter →</button>
+        <button id="wrapped-share" class="wrapped-share-button" type="button">Teilen</button>
+      </div>
+      <p id="wrapped-note" class="wrapped-note muted-text"></p>
     </section>
 
     <section id="queue-section" class="queue-section" aria-labelledby="queue-heading">

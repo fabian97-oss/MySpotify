@@ -12,8 +12,10 @@ import {readAudioMetadata, coverToDataUrl, cleanArtistName, needsAudioMetadataBa
 import {createGenreEnricher, needsGenreLookup} from "./genre-enrichment.js?v=2.6.0";
 import {createCoverEnricher} from "./cover-enrichment.js?v=2.6.0";
 import {inferAudioMimeType, makePlayableAudioFile, playbackErrorMessage} from "./audio-source.js?v=2.6.0";
+import {createVolumeController, clampVolume} from "./volume-controller.js?v=2.6.0";
 import {buildAlbumGroups, buildArtistGroups, getRecentlyPlayed, getTopPlayed, normalizeLibraryName} from "./library-model.js?v=2.6.0";
 import {createListeningTracker, normalizePlayHistory} from "./playback-history.js?v=2.6.0";
+import {recordWrappedPlay, getWrappedYears, buildWrappedSummary} from "./wrapped.js?v=2.6.0";
 
 const audio = document.getElementById("audio-player");
 const uploadInput = document.getElementById("music-upload");
@@ -44,6 +46,7 @@ let listeningTracker;
 let playlistPickerSongId = null;
 let selectedPlaylistIds = new Set();
 let player;
+let volumeController;
 let drive;
 let appReady;
 let genreEnricher;
@@ -52,7 +55,11 @@ const objectUrls = new Map();
 const objectUrlSignatures = new Map();
 let collectionCache = {songs: null, artists: [], albums: []};
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
+const VOLUME_STORAGE_KEY = "myspotify-volume-v1";
 const ID3_SCAN_VERSION = 1;
+let wrappedYear = null;
+let wrappedSlideIndex = 0;
+let wrappedReturnView = "all";
 
 function getDriveChoice() {
   try {
@@ -67,6 +74,29 @@ function getDriveChoice() {
 function saveDriveChoice(value) {
   try { localStorage.setItem(DRIVE_CHOICE_KEY, value); }
   catch (error) { console.warn("Drive-Einstellung kann nicht gespeichert werden:", error); }
+}
+
+function readVolumePreference() {
+  try {
+    const saved = localStorage.getItem(VOLUME_STORAGE_KEY);
+    return saved == null ? 0.7 : clampVolume(saved);
+  } catch { return 0.7; }
+}
+
+function applyVolumePreference(value, {persist = true, announceFallback = false} = {}) {
+  const volume = clampVolume(value);
+  const result = volumeController?.setVolume(volume) || {volume, mode: "media-element"};
+  const slider = byId("volume");
+  slider.value = String(result.volume);
+  slider.disabled = result.mode === "system";
+  slider.title = result.mode === "system" ? "Die Lautstärke wird von diesem Gerät gesteuert." : "Wiedergabelautstärke";
+  if (persist) {
+    try { localStorage.setItem(VOLUME_STORAGE_KEY, String(result.volume)); } catch {}
+  }
+  if (announceFallback && result.mode === "system") {
+    setStatus("Dieser Browser gibt die Lautstärke an das Gerät weiter. Bitte verwende die Lautstärketasten des Geräts.");
+  }
+  return result;
 }
 
 function updateDriveControls(connectionState = "idle") {
@@ -146,8 +176,8 @@ async function loadPlayHistory() {
   playHistory = normalizePlayHistory(record?.value);
 }
 
-async function storePlayEvent(event) {
-  playHistory = normalizePlayHistory({events: [...playHistory.events, event]});
+async function persistWrappedEvent(event, update = false) {
+  playHistory = recordWrappedPlay(playHistory, event, getSongById(event.songId), {update, songs});
   try {
     await dbRequest("settings", "readwrite", store => store.put({key: "play-history", value: playHistory}));
     renderHomeMusicSections();
@@ -156,6 +186,9 @@ async function storePlayEvent(event) {
     setStatus("Der Song läuft, aber der Wiedergabeverlauf konnte nicht gespeichert werden.");
   }
 }
+
+function storePlayEvent(event) { return persistWrappedEvent(event); }
+function storePlayProgress(event) { return persistWrappedEvent(event, true); }
 
 // Wird von google-drive.js beim Sync benötigt. Die App-Initialisierung wird vor
 // einem Zugriff abgewartet, damit IndexedDB garantiert geöffnet ist.
@@ -471,7 +504,9 @@ function renderHomeMusicSections() {
   const recent = getRecentlyPlayed(playHistory.events, songs, 10);
   const top = getTopPlayed(playHistory.events, songs, 10);
   const added = [...songs].sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)).slice(0, 10);
-  byId("home-listening-section").hidden = !isHome || !songs.length;
+  const wrappedYears = getWrappedYears(playHistory);
+  byId("home-listening-section").hidden = !isHome || (!songs.length && !wrappedYears.length);
+  byId("open-wrapped").hidden = !wrappedYears.length;
   byId("recently-played-list").parentElement.hidden = !recent.length;
   byId("most-played-list").parentElement.hidden = !top.length;
   byId("recently-added-list").parentElement.hidden = !added.length;
@@ -486,6 +521,113 @@ function renderHomeMusicSections() {
     byId("statistics-summary").textContent = `${playHistory.events.length} erfolgreiche Wiedergaben · ${ranked.length} verschiedene Songs`;
     renderHistoryCards(byId("statistics-list"), ranked, entry => `${entry.count} ${entry.count === 1 ? "Wiedergabe" : "Wiedergaben"}`);
   }
+  byId("wrapped-from-statistics").hidden = !wrappedYears.length;
+  renderWrappedSection(wrappedYears);
+}
+
+function renderWrappedSection(availableYears = getWrappedYears(playHistory)) {
+  const section = byId("wrapped-section");
+  const open = activeSection === "library" && currentView === "wrapped";
+  section.hidden = !open;
+  if (!availableYears.length) {
+    byId("wrapped-story").textContent = "Sobald deine erste Wiedergabe gezählt wurde, erscheint hier dein Musikjahr.";
+    byId("wrapped-note").textContent = "";
+    return;
+  }
+
+  if (!availableYears.includes(String(wrappedYear))) wrappedYear = Number(availableYears[0]);
+  const yearSelect = byId("wrapped-year");
+  const currentOptions = [...yearSelect.options].map(option => option.value);
+  if (currentOptions.join("|") !== availableYears.join("|")) {
+    yearSelect.replaceChildren(...availableYears.map(year => {
+      const option = document.createElement("option");
+      option.value = year;
+      option.textContent = year;
+      return option;
+    }));
+  }
+  yearSelect.value = String(wrappedYear);
+  const summary = buildWrappedSummary(playHistory, songs, wrappedYear);
+  if (!summary) return;
+
+  const minutes = summary.minutes < 1 && summary.listenedSeconds > 0 ? "< 1" : summary.minutes.toLocaleString("de-DE");
+  const slides = [
+    {label: `DEIN ${summary.year} IN MUSIK`, title: `${summary.year}\nwar dein Sound`, copy: "Das hast du mit deiner Musikbibliothek erlebt.", metrics: [[summary.plays, "gezählte Wiedergaben"], [minutes, "Minuten gehört"], [summary.uniqueArtists, "verschiedene Künstler"]]},
+    {label: "DEIN KÜNSTLER DES JAHRES", title: summary.topArtist?.name || "Viele Sounds, viele Künstler", copy: summary.topArtist ? `${summary.topArtist.plays} Wiedergaben · ${Math.round(summary.topArtist.listenedSeconds / 60)} Minuten mit diesem Künstler.` : "Hör weiter, damit dein Künstler des Jahres erscheint."},
+    {label: "DEINE TOP-SONGS", title: summary.topTracks[0]?.title || "Deine Songs", copy: "Diese Titel haben dich am längsten begleitet.", list: summary.topTracks.map(track => ({name: track.title, meta: [track.artist, track.album].filter(Boolean).join(" · "), count: `${track.plays}× · ${Math.round(track.listenedSeconds / 60)} Min.`}))},
+    {label: "DEIN SOUND", title: summary.topGenre?.name || "Genre ohne Etikett", copy: summary.topGenre ? `Dein meistgehörtes Genre: ${summary.topGenre.name}. Es lief bei ${summary.topGenre.plays} gezählten Wiedergaben.` : "Für deine gehörten Songs waren keine Genres gespeichert."},
+    {label: "DEIN ALBUM DES JAHRES", title: summary.topAlbum?.name || "Album für Album", copy: summary.topAlbum ? `${summary.topAlbum.plays} Wiedergaben aus diesem Album.` : "Sobald Albumdaten vorhanden sind, erscheint hier dein Album des Jahres."},
+    {label: "DEIN MUSIK-MOMENT", title: summary.mostActiveMonth?.name || "Jeden Monat Musik", copy: summary.mostActiveMonth ? `${summary.mostActiveMonth.name} war dein aktivster Monat: ${Math.round(summary.mostActiveMonth.listenedSeconds / 60)} Minuten in ${summary.mostActiveMonth.plays} Wiedergaben.` : "Dein monatlicher Hörverlauf erscheint mit weiteren Wiedergaben."}
+  ];
+  wrappedSlideIndex = Math.max(0, Math.min(wrappedSlideIndex, slides.length - 1));
+  const slide = slides[wrappedSlideIndex];
+  const card = document.createElement("article");
+  card.className = `wrapped-card wrapped-slide-${wrappedSlideIndex + 1}`;
+  const label = document.createElement("p");
+  label.className = "eyebrow";
+  label.textContent = slide.label;
+  const title = document.createElement("h3");
+  title.textContent = slide.title;
+  const copy = document.createElement("p");
+  copy.className = "wrapped-card-copy";
+  copy.textContent = slide.copy;
+  card.append(label, title, copy);
+
+  if (slide.metrics) {
+    const grid = document.createElement("div");
+    grid.className = "wrapped-metric-grid";
+    for (const [value, caption] of slide.metrics) {
+      const metric = document.createElement("div");
+      metric.className = "wrapped-metric";
+      const amount = document.createElement("strong");
+      amount.textContent = typeof value === "number" ? value.toLocaleString("de-DE") : String(value);
+      const text = document.createElement("span");
+      text.textContent = caption;
+      metric.append(amount, text);
+      grid.appendChild(metric);
+    }
+    card.appendChild(grid);
+  }
+
+  if (slide.list?.length) {
+    const list = document.createElement("div");
+    list.className = "wrapped-rank-list";
+    slide.list.forEach((item, index) => {
+      const row = document.createElement("div");
+      row.className = "wrapped-rank-item";
+      const rank = document.createElement("span");
+      rank.textContent = String(index + 1).padStart(2, "0");
+      const details = document.createElement("span");
+      const name = document.createElement("span");
+      name.className = "wrapped-rank-name";
+      name.textContent = item.name;
+      const meta = document.createElement("span");
+      meta.className = "wrapped-rank-meta";
+      meta.textContent = item.meta;
+      details.append(name, meta);
+      const count = document.createElement("span");
+      count.className = "wrapped-rank-count";
+      count.textContent = item.count;
+      row.append(rank, details, count);
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+  }
+
+  byId("wrapped-story").replaceChildren(card);
+  byId("wrapped-step").textContent = `${wrappedSlideIndex + 1} / ${slides.length}`;
+  byId("wrapped-previous").disabled = wrappedSlideIndex === 0;
+  byId("wrapped-next").disabled = wrappedSlideIndex === slides.length - 1;
+  byId("wrapped-note").textContent = summary.approximate
+    ? "Bei Wiedergaben aus älteren App-Versionen ist die Hörzeit nur eine Schätzung. Neue Wiedergaben erfassen die Hörzeit fortlaufend."
+    : "Wiedergaben zählen nach mindestens 30 Sekunden tatsächlicher Hörzeit; bei kürzeren Songs nach der Hälfte.";
+}
+
+function wrappedShareText() {
+  const summary = buildWrappedSummary(playHistory, songs, wrappedYear);
+  if (!summary) return "";
+  const tracks = summary.topTracks.slice(0, 3).map((track, index) => `${index + 1}. ${track.title}${track.artist ? ` – ${track.artist}` : ""}`).join("\n");
+  return `Mein MySpotify Wrapped ${summary.year}\n${summary.minutes} Minuten gehört · ${summary.plays} gezählte Wiedergaben · ${summary.uniqueArtists} Künstler\nTop-Künstler: ${summary.topArtist?.name || "–"}\nMeine Top-Songs:\n${tracks}`;
 }
 
 function makeButton(label, className, title, onClick) {
@@ -981,17 +1123,18 @@ function renderAll() {
   const playlistDetailOpen = library && (Boolean(activePlaylist) || currentView === "favorites");
   const collectionDetailOpen = library && ["artist-detail", "album-detail"].includes(currentView);
   const statisticsOpen = library && currentView === "statistics";
+  const wrappedOpen = library && currentView === "wrapped";
   const collectionOverviewOpen = library && ["artists", "albums"].includes(currentView);
   const songsVisible = search || playlistDetailOpen || collectionDetailOpen;
 
-  byId("welcome-section").hidden = home || statisticsOpen;
+  byId("welcome-section").hidden = home || statisticsOpen || wrappedOpen;
   byId("library-tools").hidden = !search;
   byId("songs-section").hidden = !songsVisible;
-  byId("playlist-section").hidden = statisticsOpen || (library && collectionDetailOpen) || (search && !query);
+  byId("playlist-section").hidden = statisticsOpen || wrappedOpen || (library && collectionDetailOpen) || (search && !query);
   playlistList.hidden = playlistDetailOpen || (library && libraryTab !== "playlists");
   byId("playlist-back-button").hidden = !playlistDetailOpen;
   byId("playlist-detail-actions").hidden = !library || !activePlaylist;
-  byId("library-tabs").hidden = !library || playlistDetailOpen || collectionDetailOpen || statisticsOpen;
+  byId("library-tabs").hidden = !library || playlistDetailOpen || collectionDetailOpen || statisticsOpen || wrappedOpen;
   byId("library-tab-playlists").setAttribute("aria-selected", String(libraryTab === "playlists"));
   byId("library-tab-artists").setAttribute("aria-selected", String(libraryTab === "artists"));
   byId("library-tab-albums").setAttribute("aria-selected", String(libraryTab === "albums"));
@@ -1007,7 +1150,7 @@ function renderAll() {
       ? `${playableCount} Songs in zufälliger Reihenfolge abspielen`
       : "Diese Playlist enthält keine abspielbaren Songs";
   }
-  byId("create-playlist-button").hidden = !library || playlistDetailOpen || collectionOverviewOpen || collectionDetailOpen || statisticsOpen;
+  byId("create-playlist-button").hidden = !library || playlistDetailOpen || collectionOverviewOpen || collectionDetailOpen || statisticsOpen || wrappedOpen;
   byId("home-actions-section").hidden = !home;
 
   const welcomeTitle = byId("welcome-title");
@@ -1016,7 +1159,7 @@ function renderAll() {
     welcomeTitle.textContent = "Deine Songs finden";
     welcomeCopy.textContent = "Durchsuche deine Musikbibliothek oder finde eine Playlist.";
   } else if (library) {
-    welcomeTitle.textContent = activePlaylist?.name || (currentView === "favorites" ? "Meine Favoriten" : currentView === "artist-detail" || currentView === "album-detail" ? currentCollection()?.name || "Deine Mediathek" : currentView === "statistics" ? "Musikstatistik" : "Deine Mediathek");
+    welcomeTitle.textContent = activePlaylist?.name || (currentView === "favorites" ? "Meine Favoriten" : currentView === "artist-detail" || currentView === "album-detail" ? currentCollection()?.name || "Deine Mediathek" : currentView === "statistics" ? "Musikstatistik" : currentView === "wrapped" ? `MySpotify Wrapped ${wrappedYear || ""}` : "Deine Mediathek");
     welcomeCopy.textContent = activePlaylist
       ? `${activePlaylist.songIds.length} Songs in dieser Playlist.`
       : currentView === "favorites" ? "Deine mit ♥ markierten Songs." : collectionDetailOpen ? "Deine Musik, übersichtlich sortiert." : currentView === "statistics" ? "Songs, die du tatsächlich angehört hast." : "Deine Playlists, Künstler und Alben an einem Ort.";
@@ -1255,6 +1398,41 @@ function bindEvents() {
   });
   byId("open-statistics").addEventListener("click", () => { activeSection = "library"; currentView = "statistics"; renderAll(); });
   byId("statistics-back").addEventListener("click", () => { activeSection = "library"; currentView = "all"; libraryTab = "playlists"; renderAll(); });
+  const openWrapped = returnView => {
+    wrappedReturnView = returnView;
+    wrappedYear = Number(getWrappedYears(playHistory)[0] || new Date().getFullYear());
+    wrappedSlideIndex = 0;
+    activeSection = "library";
+    currentView = "wrapped";
+    renderAll();
+  };
+  byId("open-wrapped").addEventListener("click", () => openWrapped("all"));
+  byId("wrapped-from-statistics").addEventListener("click", () => openWrapped("statistics"));
+  byId("wrapped-back").addEventListener("click", () => {
+    currentView = wrappedReturnView;
+    if (wrappedReturnView === "all") libraryTab = "playlists";
+    renderAll();
+  });
+  byId("wrapped-year").addEventListener("change", event => {
+    wrappedYear = Number(event.target.value);
+    wrappedSlideIndex = 0;
+    renderWrappedSection();
+  });
+  byId("wrapped-previous").addEventListener("click", () => { wrappedSlideIndex -= 1; renderWrappedSection(); });
+  byId("wrapped-next").addEventListener("click", () => { wrappedSlideIndex += 1; renderWrappedSection(); });
+  byId("wrapped-share").addEventListener("click", async () => {
+    const text = wrappedShareText();
+    if (!text) return;
+    try {
+      if (navigator.share) await navigator.share({title: `MySpotify Wrapped ${wrappedYear}`, text});
+      else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        setStatus("Dein Wrapped wurde in die Zwischenablage kopiert.");
+      } else throw new Error("Teilen wird von diesem Browser nicht unterstützt.");
+    } catch (error) {
+      if (error?.name !== "AbortError") setStatus(error.message || "Wrapped konnte nicht geteilt werden.");
+    }
+  });
   const nowPlayingDialog = byId("now-playing-dialog");
   const openNowPlaying = () => { updateNowPlaying(); if (!nowPlayingDialog.open) nowPlayingDialog.showModal(); };
   byId("now-playing-close").addEventListener("click", () => nowPlayingDialog.close());
@@ -1422,7 +1600,8 @@ function bindEvents() {
   byId("progress").addEventListener("input", () => {
     if (Number.isFinite(audio.duration)) audio.currentTime = Number(byId("progress").value) / 100 * audio.duration;
   });
-  byId("volume").addEventListener("input", () => { audio.volume = Number(byId("volume").value); });
+  byId("volume").addEventListener("input", () => applyVolumePreference(byId("volume").value, {announceFallback: true}));
+  window.addEventListener("pagehide", () => listeningTracker?.flush());
 
   audio.addEventListener("play", () => {
     byId("play-btn").textContent = "Ⅱ";
@@ -1490,15 +1669,16 @@ async function initializeApp() {
   try {
     setStatus("Gespeicherte Musik wird geladen …");
     await openDatabase();
+    volumeController = createVolumeController(audio);
+    applyVolumePreference(readVolumePreference(), {persist: false});
     void requestPersistentStorage();
     deviceId = await getOrCreateDeviceId();
     await loadMetadata();
     await loadPlayHistory();
     await backfillSongMetadata();
-    player = new MusicPlayer(audio, getSongById, updateCurrentSong, renderQueue, undefined, songId => listeningTracker?.end(songId));
-    listeningTracker = createListeningTracker(storePlayEvent);
+    player = new MusicPlayer(audio, getSongById, updateCurrentSong, renderQueue, undefined, songId => listeningTracker?.end(songId), () => volumeController?.resume());
+    listeningTracker = createListeningTracker(storePlayEvent, undefined, storePlayProgress);
     await refreshSongs();
-    audio.volume = Number(byId("volume").value) || 0.7;
     setStatus(`${songs.length} gespeicherte Songs geladen.`);
   } catch (error) {
     console.error("Startfehler:", error);
