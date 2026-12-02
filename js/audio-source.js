@@ -24,13 +24,13 @@ export function inferAudioMimeType(name, declaredType = "") {
   return MIME_BY_EXTENSION[extension] || declared || "application/octet-stream";
 }
 
-export function makePlayableAudioFile(file, fallbackName = "") {
+export function makePlayableAudioFile(file, fallbackName = "", fallbackLastModified = 0) {
   if (!file || typeof file.slice !== "function") return file;
   const name = file.name || fallbackName || "MySpotify-Audio";
   const type = inferAudioMimeType(name, file.type);
   if (file.type === type && file.name) return file;
   try {
-    return new File([file], name, {type, lastModified: file.lastModified || Date.now()});
+    return new File([file], name, {type, lastModified: file.lastModified || fallbackLastModified || Date.now()});
   } catch {
     return file;
   }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {filenameFallback, readAudioMetadata, cleanArtistName} from "../js/audio-metadata.js";
+import {filenameFallback, readAudioMetadata, cleanArtistName, needsAudioMetadataBackfill} from "../js/audio-metadata.js";
 
 test("fehlende ID3-Metadaten fallen sinnvoll auf den Dateinamen zurück", async () => {
   const file = new File([new Uint8Array([0, 1, 2])], "The_Beatles-01-Help.mp3", {type: "audio/mpeg"});
@@ -14,6 +14,14 @@ test("fehlende ID3-Metadaten fallen sinnvoll auf den Dateinamen zurück", async 
 test("YouTube-Topic-Suffix wird aus dem Interpret entfernt", () => {
   assert.equal(cleanArtistName("Gustav - Topic"), "Gustav");
   assert.equal(cleanArtistName("Peter Fox"), "Peter Fox");
+});
+
+test("ID3-Nachscan läuft nach erfolgreichem Scan nicht bei jedem App-Start erneut", () => {
+  const songWithoutTrackAndYear = {file: new Blob(["audio"]), id3ScanVersion: 1, embeddedCoverScanned: true};
+  assert.equal(needsAudioMetadataBackfill(songWithoutTrackAndYear, false, 1), false);
+  assert.equal(needsAudioMetadataBackfill({...songWithoutTrackAndYear, id3ScanVersion: 0}, false, 1), true);
+  assert.equal(needsAudioMetadataBackfill({...songWithoutTrackAndYear, embeddedCoverScanned: false}, false, 1), true);
+  assert.equal(needsAudioMetadataBackfill({...songWithoutTrackAndYear, embeddedCoverScanned: false}, true, 1), false);
 });
 
 test("ID3-TIT2 und TPE1 werden ohne vollständiges Audio-Laden gelesen", async () => {

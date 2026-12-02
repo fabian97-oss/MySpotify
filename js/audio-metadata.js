@@ -47,6 +47,12 @@ export function cleanArtistName(name = "") {
   return String(name).replace(/\s+-\s+Topic\s*$/i, "").trim();
 }
 
+export function needsAudioMetadataBackfill(song, hasStoredCover, scanVersion) {
+  return Boolean(song?.file && (
+    song.id3ScanVersion !== scanVersion || (!hasStoredCover && !song.embeddedCoverScanned)
+  ));
+}
+
 function filenameArtist(name = "") {
   const base = String(name).replace(EXTENSION_RE, "").trim();
   return base.match(/^\s*(?:\d{1,3}[ ._-]+)?(.+?)\s+-\s+(.+)\s*$/)?.[1]?.trim()

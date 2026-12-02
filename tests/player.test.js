@@ -29,6 +29,23 @@ test("Queue spielt in Playlist-Reihenfolge weiter und kann zurückspringen", asy
   assert.equal(player.currentSongId, 2);
 });
 
+test("beschädigte oder unvollständig gespeicherte Songs starten nicht still ohne Fehlermeldung", async () => {
+  const song = {id: 1, name: "Kaputte Datei", url: "blob:1", audioStorageError: "Datei unvollständig"};
+  const audio = {
+    paused: true, currentTime: 0, duration: 0, src: "",
+    addEventListener() {}, async play() { throw new Error("sollte nicht starten"); },
+    pause() { this.paused = true; }, removeAttribute() {}, load() {}
+  };
+  const errors = [];
+  const player = new MusicPlayer(audio, id => id === 1 ? song : null, (_song, error) => errors.push(error));
+
+  await player.playSong(song, [song]);
+
+  assert.equal(audio.paused, true);
+  assert.equal(audio.src, "");
+  assert.match(errors[0]?.message || "", /unvollständig/);
+});
+
 test("Media-Session-Aktion für vorherigen Titel springt auch nach mehr als drei Sekunden zurück", async () => {
   const {player, audio, songs} = createPlayer();
   await player.playSong(songs[1], songs);

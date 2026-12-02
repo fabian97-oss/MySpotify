@@ -30,8 +30,8 @@ test("App-Shell enthält jedes direkt importierte App-Modul", async () => {
 
 test("Service-Worker-Cache wurde für das Audioformat-Fix aktualisiert", async () => {
   const worker = await readFile(path.join(root, "sw.js"), "utf8");
-  assert.match(worker, /const CACHE_NAME = ["']myspotify-v22["'];/);
-  assert.doesNotMatch(worker, /const CACHE_NAME = ["']myspotify-v21["'];/);
+  assert.match(worker, /const CACHE_NAME = ["']myspotify-v24["'];/);
+  assert.doesNotMatch(worker, /const CACHE_NAME = ["']myspotify-v23["'];/);
 });
 
 test("index.html hat keine doppelten IDs und 2.6.0-Metadaten", async () => {
@@ -55,4 +55,10 @@ test("alle statisch verwendeten App-IDs sind im HTML vorhanden", async () => {
   const htmlIds = new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(([, id]) => id));
   const appIds = new Set([...app.matchAll(/\bbyId\(["']([^"']+)["']\)/g)].map(([, id]) => id));
   assert.deepEqual([...appIds].filter(id => !htmlIds.has(id)), []);
+});
+
+test("Blob-URLs werden beim Verlassen nicht vorzeitig widerrufen", async () => {
+  const app = await readFile(path.join(root, "js", "app.js"), "utf8");
+  assert.doesNotMatch(app, /addEventListener\(["']beforeunload["'][\s\S]{0,180}revokeObjectURL/);
+  assert.match(app, /objectUrlSignatures\.get\(song\.id\) !== signature/);
 });

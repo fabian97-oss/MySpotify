@@ -6,9 +6,12 @@
 - Die Startseite zeigt zuletzt gehörte, meistgespielte und zuletzt hinzugefügte Songs. Wiedergaben zählen erst nach 30 tatsächlich gehörten Sekunden beziehungsweise der Hälfte eines kürzeren Songs.
 - Der Now-Playing-Dialog steuert die bestehende Player-Instanz, ohne eine zweite Wiedergabe zu starten.
 - Audioimporte erhalten einen aus der Dateiendung abgeleiteten MIME-Typ, wenn Browser oder Drive nur `application/octet-stream` melden. ID3-Lesefehler verhindern den Import nicht.
+- Audiodaten werden als Blob mit separat gesichertem Originaldateinamen abgelegt. Schreibvorgänge für Songs nutzen nach Möglichkeit strikte IndexedDB-Dauerhaftigkeit und prüfen die gespeicherte Bytezahl nach dem Import.
+- Der rückwirkende ID3-Scan wird nach erfolgreichem Lauf nicht bei jedem App-Start erneut ausgeführt. Er hält dadurch den Start mobiler Geräte nicht mit wiederholtem Schreiben großer Audiodateien auf.
 - Hörstatistik wird im vorhandenen IndexedDB-`settings`-Store gespeichert und auf 500 Einträge begrenzt. Das Datenbankschema wird nicht verändert; vorhandene Songs, Playlists und Cover werden nicht migriert oder gelöscht.
 - Fehlende Songcover werden nach dem Import und rückwirkend für vorhandene Songs im Hintergrund gesucht und bei eindeutigem Treffer auf mehreren Geräten synchronisiert.
-- Der Service-Worker-Cache wurde auf `myspotify-v21` aktualisiert.
+- Beim App-Start und vor neuen Imports wird, sofern der Browser es unterstützt, persistenter Gerätespeicher angefordert. Fehler und unvollständige Speicherung werden im Importstatus angezeigt.
+- Der Service-Worker-Cache wurde auf `myspotify-v24` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
 
 ## Technische Verbesserungen
 
@@ -18,7 +21,7 @@
 - Google Identity Services wird erst beim ausdrücklichen Aktivieren von Google Drive geladen. Resumable Uploads fragen bei HTTP 308 ohne `Range` den Upload-Status ab.
 - Fehlende Genres werden im Hintergrund über MusicBrainz ergänzt, sofern Interpret und Titel eindeutig übereinstimmen. Bereits vorhandene Genres bleiben erhalten; Metadaten-Abfragen werden zentral auf höchstens eine Anfrage pro 1,1 Sekunden begrenzt.
 - Wenn ID3-Tags kein Cover enthalten, sucht MySpotify im Hintergrund nach einem exakt passenden MusicBrainz-Eintrag und fragt das Cover Art Archive nach einem Frontcover. Vorhandene oder manuell gesetzte Cover werden nicht ersetzt; gefundene Cover-Links werden zwischen Geräten synchronisiert.
-- Der Service-Worker-Cache wurde auf `myspotify-v21` aktualisiert.
+- Blob-URLs werden bei geänderten Audiodateien erneuert und beim Seitenwechsel nicht vorschnell widerrufen.
 
 ## Neu in 2.3.0
 

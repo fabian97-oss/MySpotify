@@ -1,6 +1,6 @@
 import {
   openDatabase, dbRequest, getSongs, addSong, putSong, removeSong,
-  getOrCreateDeviceId
+  getOrCreateDeviceId, requestPersistentStorage
 } from "./database.js?v=2.6.0";
 import {
   normalizeMetadata, mergeMetadata, migrateSongMetadata,
@@ -8,7 +8,7 @@ import {
 } from "./metadata.js?v=2.6.0";
 import {MusicPlayer} from "./player.js?v=2.6.0";
 import {createGoogleDrive} from "./google-drive.js?v=2.6.0";
-import {readAudioMetadata, coverToDataUrl, cleanArtistName} from "./audio-metadata.js?v=2.6.0";
+import {readAudioMetadata, coverToDataUrl, cleanArtistName, needsAudioMetadataBackfill} from "./audio-metadata.js?v=2.6.0";
 import {createGenreEnricher, needsGenreLookup} from "./genre-enrichment.js?v=2.6.0";
 import {createCoverEnricher} from "./cover-enrichment.js?v=2.6.0";
 import {inferAudioMimeType, makePlayableAudioFile, playbackErrorMessage} from "./audio-source.js?v=2.6.0";
@@ -49,6 +49,7 @@ let appReady;
 let genreEnricher;
 let coverEnricher;
 const objectUrls = new Map();
+const objectUrlSignatures = new Map();
 let collectionCache = {songs: null, artists: [], albums: []};
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
 const ID3_SCAN_VERSION = 1;
@@ -273,17 +274,28 @@ async function refreshSongs() {
     if (!validIds.has(id)) {
       URL.revokeObjectURL(url);
       objectUrls.delete(id);
+      objectUrlSignatures.delete(id);
     }
   }
 
   songs = stored.filter(song => song.file).map(song => {
-    const file = makePlayableAudioFile(song.file, song.fileName || song.name);
+    const file = makePlayableAudioFile(song.file, song.fileName || song.name, song.audioLastModified || song.addedAt);
+    const storedSize = Number(song.audioSizeBytes);
+    const audioStorageError = storedSize > 0 && file?.size !== storedSize
+      ? `Audiodatei unvollständig gespeichert (${file?.size || 0} von ${storedSize} Bytes). Bitte importiere diese Datei erneut.`
+      : "";
+    const signature = [file?.size || 0, file?.type || "", file?.name || song.fileName || "", song.audioLastModified || song.addedAt || 0].join("|");
     let url = objectUrls.get(song.id);
-    if (!url) {
+    if (!url || objectUrlSignatures.get(song.id) !== signature) {
+      if (url) {
+        if (player?.currentSongId === song.id) player.stop();
+        URL.revokeObjectURL(url);
+      }
       url = URL.createObjectURL(file);
       objectUrls.set(song.id, url);
+      objectUrlSignatures.set(song.id, signature);
     }
-    return {...song, file, fileName: song.fileName || song.file?.name || file?.name || "", url, cover: metadata.songCovers[song.driveFileId || `local-${song.id}`] || null};
+    return {...song, file, audioStorageError, fileName: song.fileName || song.file?.name || file?.name || "", url, cover: metadata.songCovers[song.driveFileId || `local-${song.id}`] || null};
   });
   searchIndex.clear();
   for (const song of songs) searchIndex.set(song.id, [song.title, song.name, song.artist, song.albumArtist, song.album, song.genre, song.year].filter(Boolean).join(" ").toLocaleLowerCase("de-DE"));
@@ -1155,8 +1167,11 @@ async function handleUploads(event) {
   const files = Array.from(event.target.files || []);
   uploadInput.value = "";
   if (!files.length) return;
+  setStatus("Bereite den lokalen Musikspeicher vor …");
+  await requestPersistentStorage();
   let count = 0;
   let skipped = 0;
+  const importFailures = [];
   const unsupportedFiles = [];
   const importedSongIds = [];
   setStatus(`Importiere 0/${files.length} Datei(en) …`);
@@ -1167,6 +1182,7 @@ async function handleUploads(event) {
     }
     try {
       const playableFile = makePlayableAudioFile(file);
+      if (!playableFile?.size) throw new Error("Die Audiodatei ist leer oder konnte nicht gelesen werden.");
       const mimeType = inferAudioMimeType(playableFile.name, playableFile.type);
       const unsupported = typeof audio.canPlayType === "function" && !audio.canPlayType(mimeType);
       const parsed = await readAudioMetadata(playableFile);
@@ -1183,13 +1199,14 @@ async function handleUploads(event) {
       count += 1;
     } catch (error) {
       console.error(`Song konnte nicht gespeichert werden (${file.name}):`, error);
-      if (error?.name === "QuotaExceededError") setStatus(`Nicht genug Speicherplatz für „${file.name}“. Der Song wurde nicht importiert.`);
+      importFailures.push(`${file.name}: ${error?.message || "unbekannter Speicherfehler"}`);
       skipped += 1;
     }
     setStatus(`Importiere ${index + 1}/${files.length} Datei(en) …`);
   }
   await refreshSongs();
-  setStatus(`${count} Song(s) lokal gespeichert${skipped ? ` · ${skipped} Datei(en) übersprungen` : ""}.${unsupportedFiles.length ? ` ${unsupportedFiles.length} Datei(en) bleiben gespeichert, aber dieses Gerät unterstützt das Audioformat nicht: ${unsupportedFiles.slice(0, 3).join(", ")}${unsupportedFiles.length > 3 ? " …" : ""}.` : ""}`);
+  const failureText = importFailures.length ? ` Speicherfehler: ${importFailures.slice(0, 2).join(" · ")}${importFailures.length > 2 ? " …" : ""}.` : "";
+  setStatus(`${count} Song(s) lokal gespeichert${skipped ? ` · ${skipped} Datei(en) übersprungen` : ""}.${failureText}${unsupportedFiles.length ? ` ${unsupportedFiles.length} Datei(en) bleiben gespeichert, aber dieses Gerät unterstützt das Audioformat nicht: ${unsupportedFiles.slice(0, 3).join(", ")}${unsupportedFiles.length > 3 ? " …" : ""}.` : ""}`);
   if (importedSongIds.length) void genreEnricher?.enqueue(importedSongIds);
   if (importedSongIds.length) void coverEnricher?.enqueue(importedSongIds);
   if (count && drive?.isConnected()) {
@@ -1426,6 +1443,9 @@ function bindEvents() {
     byId("duration").textContent = formatTime(audio.duration);
     byId("current-time").textContent = formatTime(audio.currentTime);
     byId("progress").value = 0;
+    if (!Number.isFinite(audio.duration) || audio.duration <= 0) {
+      setStatus("Die Datei wurde geladen, enthält aber keine lesbare Audiospur oder keine gültige Dauer. Prüfe, ob die gespeicherte Datei vollständig ist.");
+    }
     const song = getSongById(player.currentSongId);
     if (song && Number.isFinite(audio.duration) && audio.duration > 0) {
       song.durationSeconds = audio.duration;
@@ -1470,6 +1490,7 @@ async function initializeApp() {
   try {
     setStatus("Gespeicherte Musik wird geladen …");
     await openDatabase();
+    void requestPersistentStorage();
     deviceId = await getOrCreateDeviceId();
     await loadMetadata();
     await loadPlayHistory();
@@ -1488,7 +1509,11 @@ async function initializeApp() {
 
 async function backfillSongMetadata() {
   const stored = await getSongs();
-  const candidates = stored.filter(song => song.file && (song.id3ScanVersion !== ID3_SCAN_VERSION || !song.artist || /\s+-\s+Topic\s*$/i.test(song.artist) || !song.title || !song.album || needsGenreLookup(song.genre) || !song.track || !song.year || (!metadata.songCovers[song.driveFileId || `local-${song.id}`] && !song.embeddedCoverScanned)));
+  const candidates = stored.filter(song => needsAudioMetadataBackfill(
+    song,
+    Boolean(metadata.songCovers[song.driveFileId || `local-${song.id}`]),
+    ID3_SCAN_VERSION
+  ));
   let changed = 0;
   for (const [index, song] of candidates.entries()) {
     setStatus(`Lese Musik-Infos ${index + 1}/${candidates.length} …`);
@@ -1564,7 +1589,10 @@ drive = createGoogleDrive({
   getMetadata: async () => { await appReady; return structuredClone(metadata); },
   setMetadata: setCloudMetadata,
   getStoredSongs,
-  saveDownloadedSong: addSong,
+  saveDownloadedSong: async song => {
+    await requestPersistentStorage();
+    return addSong(song);
+  },
   setDriveFileId: async (songId, driveFileId) => {
     await appReady;
     const stored = await getSongs();
@@ -1586,10 +1614,6 @@ drive = createGoogleDrive({
   },
   waitUntilReady: () => appReady,
   setStatus
-});
-
-window.addEventListener("beforeunload", () => {
-  for (const url of objectUrls.values()) URL.revokeObjectURL(url);
 });
 
 // Kleine, bewusst lesbare Debug-Schnittstelle für lokale Fehlersuche.

@@ -112,6 +112,14 @@ export class MusicPlayer {
     if (!song?.url) return;
     this.currentSongId = id;
     this.queueIndex = this.queueIds.indexOf(id);
+    if (song.audioStorageError) {
+      this.audio.pause();
+      this.audio.removeAttribute("src");
+      this.audio.load();
+      this.onChange(song, new Error(song.audioStorageError));
+      this.notifyQueue();
+      return;
+    }
     this.audio.src = song.url;
     this.onChange(song);
     if (navigator.mediaSession) {
