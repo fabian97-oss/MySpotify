@@ -37,13 +37,14 @@ export function fisherYatesShuffle(items, randomInt = secureRandomInt) {
 }
 
 export class MusicPlayer {
-  constructor(audio, getSongById, onChange = () => {}, onQueueChange = () => {}, randomInt = secureRandomInt, onTrackEnded = () => {}, beforePlay = () => {}) {
+  constructor(audio, getSongById, onChange = () => {}, onQueueChange = () => {}, randomInt = secureRandomInt, onTrackEnded = () => {}, beforePlay = () => {}, getAutoplaySongs = () => []) {
     this.audio = audio;
     this.randomInt = randomInt;
     this.getSongById = getSongById;
     this.onChange = onChange;
     this.onQueueChange = onQueueChange;
     this.beforePlay = beforePlay;
+    this.getAutoplaySongs = getAutoplaySongs;
     this.queueIds = [];
     this.sourceQueueIds = [];
     this.queueIndex = -1;
@@ -197,6 +198,20 @@ export class MusicPlayer {
     if (this.repeat === "one" && this.currentSongId) {
       this.audio.currentTime = 0;
       try { await this.audio.play(); } catch (error) { this.onChange(this.currentSong, error); }
+      return;
+    }
+    if (this.queueIndex + 1 < this.queueIds.length || this.repeat === "all") {
+      await this.next();
+      return;
+    }
+    let suggestions = [];
+    try { suggestions = this.getAutoplaySongs(this.currentSong, [...this.queueIds]) || []; } catch {}
+    const queued = new Set(this.queueIds);
+    const ids = [...new Set(suggestions.map(song => song?.id).filter(id => id != null && id !== this.currentSongId && !queued.has(id) && this.getSongById(id)))];
+    if (ids.length) {
+      this.queueIds.push(...ids);
+      this.sourceQueueIds.push(...ids);
+      await this.next();
       return;
     }
     await this.next();

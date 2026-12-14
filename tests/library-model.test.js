@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildAlbumGroups, buildArtistGroups, getRecentlyPlayed, getTopPlayed, sortAlbumSongs} from "../js/library-model.js";
+import {buildAlbumGroups, buildArtistGroups, buildPersonalizedMix, getRecentlyPlayed, getTopPlayed, matchesSongSearch, sortAlbumSongs} from "../js/library-model.js";
 
 test("Künstlergruppen normalisieren Großschreibung und Leerraum, Anzeige behält Originalschreibweise", () => {
   const groups = buildArtistGroups([{id: 1, artist: "  souly  "}, {id: 2, artist: "Souly"}, {id: 3}]);
@@ -14,6 +14,25 @@ test("Kollaborationen erscheinen als einzelne Künstler, und jeder Künstler fin
   assert.equal(groups.length, 3);
   assert.ok(["01099", "Paul", "$OHO BANI"].every(name => groups.some(group => group.name === name)));
   assert.ok(groups.every(group => group.songs.length === 1 && group.songs[0].id === 4));
+});
+
+test("erweiterte Suche kombiniert Künstler-, Genre-, Album-, Jahr- und Trackfilter", () => {
+  const song = {title: "Frisch", artist: "01099, Paul", album: "Sommer", genre: "Deutschrap", year: "2024-04-15"};
+  assert.equal(matchesSongSearch(song, 'artist:"Paul" genre:rap year:2020-2025 track:frisch album:somm'), true);
+  assert.equal(matchesSongSearch(song, "genre:rock year:2024"), false);
+  assert.equal(matchesSongSearch(song, "Frisch Paul"), true);
+});
+
+test("persönlicher Mix bevorzugt Favoriten und die oft gehörten lokalen Künstler und Genres", () => {
+  const songs = [
+    {id: 1, title: "A", artist: "01099", genre: "Rap", addedAt: 1},
+    {id: 2, title: "B", artist: "01099", genre: "Rap", addedAt: 2},
+    {id: 3, title: "C", artist: "Andere", genre: "Pop", addedAt: 3}
+  ];
+  const mix = buildPersonalizedMix(songs, [{songId: 1}, {songId: 1}], [3], 3);
+  assert.equal(mix.length, 3);
+  assert.equal(mix[0].id, 3);
+  assert.ok(mix.some(song => song.id === 2));
 });
 
 test("gleichnamige Alben verschiedener Künstler bleiben getrennt; leere Alben werden ausgelassen", () => {

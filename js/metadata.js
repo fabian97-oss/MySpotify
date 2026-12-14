@@ -57,6 +57,7 @@ export function normalizeMetadata(input) {
     .map(item => ({
       id: item.id,
       name: String(item.name || "Unbenannte Playlist").slice(0, 100),
+      folder: String(item.folder || "").trim().slice(0, 80),
       songIds: uniqueStrings(item.songIds),
       cover: typeof item.cover === "string" ? item.cover : null,
       updatedAt: Number(item.updatedAt) || 0,

@@ -16,13 +16,14 @@ export function normalizePlayHistory(value) {
 
 export function createListeningTracker(onQualified = () => {}, now = () => performance.now(), onProgress = () => {}, wallNow = () => Date.now()) {
   let session = null;
+  let enabled = true;
 
   function makeSessionId() {
     return globalThis.crypto?.randomUUID?.() || `${wallNow()}-${Math.random().toString(16).slice(2)}`;
   }
 
   function emitProgress(force = false) {
-    if (!session?.qualified || !session.playedAt) return;
+    if (!enabled || !session?.qualified || !session.playedAt) return;
     if (!force && session.listened - session.lastReported < 15) return;
     if (session.listened <= session.lastReported) return;
     session.lastReported = session.listened;
@@ -30,6 +31,7 @@ export function createListeningTracker(onQualified = () => {}, now = () => perfo
   }
 
   function select(songId, duration = 0, currentTime = 0) {
+    if (!enabled) return;
     if (session?.songId === songId) {
       session.duration = duration || session.duration;
       return;
@@ -39,7 +41,7 @@ export function createListeningTracker(onQualified = () => {}, now = () => perfo
   }
 
   function setPlaying(playing, currentTime = 0, blocked = false) {
-    if (!session) return;
+    if (!enabled || !session) return;
     session.playing = Boolean(playing);
     if (session.playing && !session.playedAt) session.playedAt = wallNow();
     session.blocked = Boolean(blocked);
@@ -49,7 +51,7 @@ export function createListeningTracker(onQualified = () => {}, now = () => perfo
   }
 
   function sample(currentTime, {duration, seeking = false, waiting = false} = {}) {
-    if (!session) return null;
+    if (!enabled || !session) return null;
     if (Number.isFinite(duration) && duration > 0) session.duration = duration;
     const wall = now();
     const elapsed = Math.max(0, (wall - session.lastWall) / 1000);
@@ -82,6 +84,10 @@ export function createListeningTracker(onQualified = () => {}, now = () => perfo
     sample,
     end,
     flush: () => emitProgress(true),
+    setEnabled(value) {
+      enabled = Boolean(value);
+      if (!enabled) session = null;
+    },
     getSession: () => session ? {...session} : null
   };
 }

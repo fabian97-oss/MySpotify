@@ -48,3 +48,21 @@ test("kürzerer Song zählt bei 50 Prozent und der Verlauf ist auf 500 Events be
   assert.equal(events.length, 1);
   assert.equal(normalizePlayHistory({events: Array.from({length: 600}, (_, index) => ({songId: 1, playedAt: index, listenedSeconds: 30}))}).events.length, 500);
 });
+
+test("private Hörsession speichert keine neuen Wiedergaben und lässt sich wieder einschalten", () => {
+  let now = 0;
+  const events = [];
+  const tracker = createListeningTracker(event => events.push(event), () => now);
+  tracker.setEnabled(false);
+  tracker.select(7, 10, 0);
+  tracker.setPlaying(true, 0);
+  now += 10_000;
+  tracker.sample(10, {duration: 10});
+  assert.equal(events.length, 0);
+  tracker.setEnabled(true);
+  tracker.select(8, 10, 0);
+  tracker.setPlaying(true, 0);
+  now += 5_000;
+  tracker.sample(5, {duration: 10});
+  assert.equal(events.length, 1);
+});

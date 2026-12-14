@@ -13,7 +13,7 @@ import {createGenreEnricher, needsGenreLookup} from "./genre-enrichment.js?v=2.6
 import {createCoverEnricher} from "./cover-enrichment.js?v=2.6.0";
 import {inferAudioMimeType, makePlayableAudioFile, playbackErrorMessage} from "./audio-source.js?v=2.6.0";
 import {createVolumeController, clampVolume} from "./volume-controller.js?v=2.6.0";
-import {buildAlbumGroups, buildArtistGroups, getRecentlyPlayed, getTopPlayed, normalizeLibraryName, songHasArtist} from "./library-model.js?v=2.6.0";
+import {buildAlbumGroups, buildArtistGroups, buildPersonalizedMix, getRecentlyPlayed, getSongArtists, getTopPlayed, matchesSongSearch, normalizeLibraryName, songHasArtist} from "./library-model.js?v=2.6.0";
 import {createListeningTracker, normalizePlayHistory} from "./playback-history.js?v=2.6.0";
 import {recordWrappedPlay, getWrappedYears, buildWrappedSummary} from "./wrapped.js?v=2.6.0";
 
@@ -47,6 +47,8 @@ let playlistPickerSongId = null;
 let selectedPlaylistIds = new Set();
 let player;
 let volumeController;
+let privateSession = false;
+let autoplayEnabled = false;
 let drive;
 let appReady;
 let genreEnricher;
@@ -56,6 +58,7 @@ const objectUrlSignatures = new Map();
 let collectionCache = {songs: null, artists: [], albums: []};
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
 const VOLUME_STORAGE_KEY = "myspotify-volume-v1";
+const AUTOPLAY_STORAGE_KEY = "myspotify-autoplay-v1";
 const ID3_SCAN_VERSION = AUDIO_METADATA_SCAN_VERSION;
 let wrappedYear = null;
 let wrappedSlideIndex = 0;
@@ -331,7 +334,7 @@ async function refreshSongs() {
     return {...song, file, audioStorageError, fileName: song.fileName || song.file?.name || file?.name || "", url, cover: metadata.songCovers[song.driveFileId || `local-${song.id}`] || null};
   });
   searchIndex.clear();
-  for (const song of songs) searchIndex.set(song.id, [song.title, song.name, song.artist, song.albumArtist, song.album, song.genre, song.year].filter(Boolean).join(" ").toLocaleLowerCase("de-DE"));
+  for (const song of songs) searchIndex.set(song.id, normalizeLibraryName([song.title, song.name, song.artist, song.albumArtist, song.album, song.genre, song.year].filter(Boolean).join(" ")).replace(/[;,]+/g, " "));
 
   if (player?.currentSongId != null && !getSongById(player.currentSongId)) {
     player.stop();
@@ -354,7 +357,10 @@ function currentSongs() {
     : null;
   const querySelectsPlaylist = Boolean(activePlaylist && activePlaylist.name.toLocaleLowerCase("de-DE").includes(query));
   if (query && !querySelectsPlaylist) {
-    list = list.filter(song => searchIndex.get(song.id)?.includes(query));
+    const hasOperator = /(^|\s)(artist|album|genre|year|track):/i.test(query);
+    list = hasOperator
+      ? list.filter(song => matchesSongSearch(song, query))
+      : list.filter(song => normalizeLibraryName(query).replace(/[;,]+/g, " ").split(/\s+/).filter(Boolean).every(term => searchIndex.get(song.id)?.includes(term)));
   }
 
   switch (sortSelect.value) {
@@ -507,6 +513,7 @@ function renderHomeMusicSections() {
   const wrappedYears = getWrappedYears(playHistory);
   byId("home-listening-section").hidden = !isHome || (!songs.length && !wrappedYears.length);
   byId("open-wrapped").hidden = !wrappedYears.length;
+  byId("play-personalized-mix").hidden = !songs.length;
   byId("recently-played-list").parentElement.hidden = !recent.length;
   byId("most-played-list").parentElement.hidden = !top.length;
   byId("recently-added-list").parentElement.hidden = !added.length;
@@ -698,7 +705,7 @@ function createPlaylistCard({id, name, cover, favorite = false, selected = false
 function renderPlaylists() {
   playlistList.replaceChildren();
   const query = activeSection === "search" ? searchInput.value.trim().toLocaleLowerCase("de-DE") : "";
-  const visiblePlaylists = metadata.playlists.filter(playlist => !query || playlist.name.toLocaleLowerCase("de-DE").includes(query));
+  const visiblePlaylists = metadata.playlists.filter(playlist => !query || `${playlist.name} ${playlist.folder || ""}`.toLocaleLowerCase("de-DE").includes(query));
   const showFavoritesCard = !query || "meine favoriten".includes(query);
 
   if (showFavoritesCard) {
@@ -709,13 +716,21 @@ function renderPlaylists() {
     }));
   }
 
-  for (const playlist of visiblePlaylists) {
-    playlistList.appendChild(createPlaylistCard({
-      id: playlist.id,
-      name: playlist.name,
-      cover: playlist.cover,
-      selected: activePlaylistId === playlist.id
-    }));
+  const appendPlaylist = playlist => playlistList.appendChild(createPlaylistCard({
+    id: playlist.id,
+    name: playlist.name,
+    cover: playlist.cover,
+    selected: activePlaylistId === playlist.id
+  }));
+  for (const playlist of visiblePlaylists.filter(item => !item.folder)) appendPlaylist(playlist);
+  const folderNames = [...new Set(visiblePlaylists.map(item => item.folder).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "de", {sensitivity: "base"}));
+  for (const folder of folderNames) {
+    const heading = document.createElement("h3");
+    heading.className = "playlist-folder-heading";
+    heading.textContent = `▸ ${folder}`;
+    playlistList.appendChild(heading);
+    for (const playlist of visiblePlaylists.filter(item => item.folder === folder)) appendPlaylist(playlist);
   }
 
   if (query && !showFavoritesCard && visiblePlaylists.length === 0) {
@@ -740,6 +755,23 @@ async function renameActivePlaylist() {
   } catch (error) {
     console.error("Playlist konnte nicht umbenannt werden:", error);
     setStatus(`Umbenennen fehlgeschlagen: ${error.message}`);
+  }
+}
+
+async function setActivePlaylistFolder() {
+  const playlist = metadata.playlists.find(item => item.id === activePlaylistId);
+  if (!playlist) return;
+  const folder = prompt("Ordnername (leer lassen, um die Playlist in den Hauptbereich zu verschieben):", playlist.folder || "");
+  if (folder === null) return;
+  playlist.folder = folder.trim().slice(0, 80);
+  touchPlaylist(playlist);
+  try {
+    await persistMetadata();
+    renderAll();
+    setStatus(playlist.folder ? `Playlist in den Ordner „${playlist.folder}“ verschoben.` : "Playlist in den Hauptbereich verschoben.");
+  } catch (error) {
+    console.error("Playlist-Ordner konnte nicht gespeichert werden:", error);
+    setStatus(`Ordner konnte nicht gespeichert werden: ${error.message}`);
   }
 }
 
@@ -1105,7 +1137,45 @@ function renderQueue() {
   repeatButton.textContent = player.repeat === "one" ? "🔂" : "🔁";
   repeatButton.setAttribute("aria-pressed", String(player.repeat !== "off"));
   repeatButton.title = player.repeat === "off" ? "Wiederholung einschalten" : player.repeat === "all" ? "Einen Song wiederholen" : "Wiederholung ausschalten";
+  const autoplayButton = byId("autoplay-btn");
+  autoplayButton.classList.toggle("active-control", autoplayEnabled);
+  autoplayButton.setAttribute("aria-pressed", String(autoplayEnabled));
+  autoplayButton.setAttribute("aria-label", autoplayEnabled ? "Autoplay ausschalten" : "Autoplay einschalten");
+  autoplayButton.title = autoplayEnabled ? "Automatische ähnliche Wiedergabe ausschalten" : "Ähnliche Songs aus deiner Bibliothek automatisch weiterspielen";
   updateNowPlaying();
+}
+
+function updatePrivateSessionButton() {
+  const button = byId("private-session-btn");
+  button.classList.toggle("active-control", privateSession);
+  button.setAttribute("aria-pressed", String(privateSession));
+  button.setAttribute("aria-label", privateSession ? "Private Hörsession ausschalten" : "Private Hörsession einschalten");
+  button.title = privateSession ? "Private Hörsession ausschalten" : "Private Hörsession einschalten – Wiedergaben werden nicht gespeichert";
+}
+
+function getAutoplaySuggestions(currentSong, queuedIds = []) {
+  if (!autoplayEnabled || !currentSong) return [];
+  const queued = new Set(queuedIds.map(String));
+  const recent = new Set(playHistory.events.slice(-20).map(event => String(event.songId)));
+  const currentArtists = new Set(getSongArtists(currentSong).map(normalizeLibraryName));
+  const currentGenre = normalizeLibraryName(currentSong.genre);
+  const eligible = songs.filter(song => song.id !== currentSong.id && !queued.has(String(song.id)));
+  let candidates = eligible.filter(song => !recent.has(String(song.id)));
+  if (!candidates.length) candidates = eligible;
+  return candidates.map(song => {
+    const sharedArtist = getSongArtists(song).some(artist => currentArtists.has(normalizeLibraryName(artist)));
+    const sharedGenre = currentGenre && normalizeLibraryName(song.genre) === currentGenre;
+    return {song, score: (sharedArtist ? 4 : 0) + (sharedGenre ? 3 : 0) + (isFavorite(song) ? 1 : 0)};
+  }).sort((a, b) => b.score - a.score || (b.song.addedAt || 0) - (a.song.addedAt || 0))
+    .slice(0, 12).map(item => item.song);
+}
+
+function playPersonalizedMix() {
+  const favoriteIds = songs.filter(isFavorite).map(song => song.id);
+  const mix = buildPersonalizedMix(songs, playHistory.events, favoriteIds, Math.min(30, songs.length));
+  if (!mix.length) return;
+  void player.shufflePlaylist(mix);
+  setStatus(`Dein lokaler Mix startet mit ${mix.length} Songs aus deiner Bibliothek.`);
 }
 
 function renderAll() {
@@ -1331,7 +1401,7 @@ async function handleUploads(event) {
       const parsed = await readAudioMetadata(playableFile);
       if (parsed.metadataReadError) console.warn(`ID3-Metadaten in „${file.name}“ konnten nicht gelesen werden; die Datei wird trotzdem importiert.`, parsed.metadataReadError);
       const cover = await coverToDataUrl(parsed.cover);
-      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: cleanArtistName(parsed.artist), albumArtist: cleanArtistName(parsed.albumArtist || ""), album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, fileName: playableFile.name || file.name, id3ScanVersion: ID3_SCAN_VERSION, artistNormalizationVersion: ARTIST_NORMALIZATION_VERSION, embeddedCoverScanned: true, file: playableFile, addedAt: Date.now()};
+      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: cleanArtistName(parsed.artist), albumArtist: cleanArtistName(parsed.albumArtist || ""), album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, fileName: playableFile.name || file.name, id3ScanVersion: parsed.metadataReadError ? 0 : ID3_SCAN_VERSION, artistNormalizationVersion: ARTIST_NORMALIZATION_VERSION, embeddedCoverScanned: !parsed.metadataReadError, file: playableFile, addedAt: Date.now()};
       const id = await addSong(song);
       importedSongIds.push(id);
       if (unsupported) unsupportedFiles.push(file.name);
@@ -1379,6 +1449,7 @@ function bindEvents() {
   byId("playlist-back-button").addEventListener("click", closePlaylistDetail);
   byId("playlist-shuffle-button").addEventListener("click", shuffleActivePlaylist);
   byId("playlist-rename-button").addEventListener("click", renameActivePlaylist);
+  byId("playlist-folder-button").addEventListener("click", setActivePlaylistFolder);
   byId("playlist-cover-button").addEventListener("click", changeActivePlaylistCover);
   byId("playlist-delete-button").addEventListener("click", deleteActivePlaylist);
   byId("playlist-picker-close").addEventListener("click", () => playlistPickerDialog.close());
@@ -1597,6 +1668,27 @@ function bindEvents() {
     const mode = player.cycleRepeat();
     setStatus(`Wiederholung: ${mode === "off" ? "Aus" : mode === "all" ? "Ganze Warteschlange" : "Ein Song"}.`);
   });
+  byId("autoplay-btn").addEventListener("click", () => {
+    autoplayEnabled = !autoplayEnabled;
+    try { localStorage.setItem(AUTOPLAY_STORAGE_KEY, String(autoplayEnabled)); } catch {}
+    renderQueue();
+    setStatus(autoplayEnabled
+      ? "Autoplay ist aktiv und spielt nach Queue-Ende ähnliche Songs aus deiner Bibliothek."
+      : "Autoplay ist ausgeschaltet.");
+  });
+  byId("private-session-btn").addEventListener("click", () => {
+    privateSession = !privateSession;
+    listeningTracker?.setEnabled(!privateSession);
+    if (!privateSession && player.currentSong) {
+      listeningTracker?.select(player.currentSong.id, player.currentSong.durationSeconds || audio.duration, audio.currentTime);
+      listeningTracker?.setPlaying(!audio.paused, audio.currentTime);
+    }
+    updatePrivateSessionButton();
+    setStatus(privateSession
+      ? "Private Hörsession aktiv. Neue Wiedergaben erscheinen nicht im Verlauf oder Wrapped."
+      : "Private Hörsession beendet. Neue Wiedergaben werden wieder gezählt.");
+  });
+  byId("play-personalized-mix").addEventListener("click", playPersonalizedMix);
   byId("progress").addEventListener("input", () => {
     if (Number.isFinite(audio.duration)) audio.currentTime = Number(byId("progress").value) / 100 * audio.duration;
   });
@@ -1675,9 +1767,11 @@ async function initializeApp() {
     deviceId = await getOrCreateDeviceId();
     await loadMetadata();
     await loadPlayHistory();
+    try { autoplayEnabled = localStorage.getItem(AUTOPLAY_STORAGE_KEY) === "true"; } catch {}
     await backfillSongMetadata();
-    player = new MusicPlayer(audio, getSongById, updateCurrentSong, renderQueue, undefined, songId => listeningTracker?.end(songId), () => volumeController?.resume());
+    player = new MusicPlayer(audio, getSongById, updateCurrentSong, renderQueue, undefined, songId => listeningTracker?.end(songId), () => volumeController?.resume(), getAutoplaySuggestions);
     listeningTracker = createListeningTracker(storePlayEvent, undefined, storePlayProgress);
+    updatePrivateSessionButton();
     await refreshSongs();
     setStatus(`${songs.length} gespeicherte Songs geladen.`);
   } catch (error) {
@@ -1715,8 +1809,10 @@ async function backfillSongMetadata() {
         song.genre = hasTag("genre") ? tags.genre : song.genre || tags.genre;
         song.track = hasTag("track") ? tags.track : song.track || tags.track;
         song.year = hasTag("year") ? tags.year : song.year || tags.year;
-        song.id3ScanVersion = ID3_SCAN_VERSION;
-        song.embeddedCoverScanned = true;
+        if (!tags.metadataReadError) {
+          song.id3ScanVersion = ID3_SCAN_VERSION;
+          song.embeddedCoverScanned = true;
+        }
       }
       song.artistNormalizationVersion = ARTIST_NORMALIZATION_VERSION;
       await putSong(song);

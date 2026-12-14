@@ -48,6 +48,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .welcome-note { color: #d7e9dc; background: rgba(30,215,96,.08); border: 1px solid rgba(30,215,96,.15); border-radius: 50px; padding: 11px 15px; font-size: 13px; white-space: nowrap; }
 .library-tools { display: grid; grid-template-columns: minmax(220px, 1fr) auto auto; align-items: center; gap: 10px; padding: 16px; margin: 6px 0 32px; border: 1px solid var(--line); border-radius: 16px; background: rgba(25,25,25,.88); }
 .search-wrap { display: flex; align-items: center; width: 100%; min-width: 0; gap: 10px; padding: 0 13px; height: 43px; color: var(--muted); border: 1px solid #3a3a3a; border-radius: 25px; background: #111; }
+.search-operators-help { grid-column: 1 / -1; margin: -4px 2px 0; color: var(--muted); font-size: 11px; }
+.search-operators-help code { padding: 2px 4px; border-radius: 4px; color: #d7e9dc; background: #252525; }
+.local-mix-button { margin: 14px 8px 0 0; }
 .search-wrap>span { font-size: 22px; line-height: 1; }
 .search-wrap input { width: 100%; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); }
 .search-wrap input:focus-visible { outline: 0; }
@@ -73,6 +76,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .subsection-heading h3 { margin: 0; font-size: 17px; letter-spacing: -.3px; }
 .playlist-section, .songs-section, .queue-section { margin-top: 27px; }
 .playlist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.playlist-folder-heading { grid-column: 1 / -1; margin: 15px 0 0; color: var(--muted); font-size: 13px; }
 .playlist-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; border: 1px solid transparent; border-radius: 12px; background: var(--surface); transition: background .16s ease, border-color .16s ease; }
 .playlist-card:hover { background: var(--surface-raised); }
 .playlist-card.selected { border-color: rgba(30,215,96,.8); background: #1c2b21; }

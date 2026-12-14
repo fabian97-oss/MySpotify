@@ -39,8 +39,9 @@
     <section id="library-tools" class="library-tools" aria-label="Musik suchen" hidden>
       <label class="search-wrap" for="search-input">
         <span aria-hidden="true">⌕</span>
-        <input id="search-input" type="search" placeholder="Songs und Playlists suchen …" autocomplete="off">
+        <input id="search-input" type="search" placeholder="Songs und Playlists suchen …" autocomplete="off" aria-describedby="search-operators-help">
       </label>
+      <p id="search-operators-help" class="search-operators-help">Filter: <code>artist:</code> <code>album:</code> <code>genre:</code> <code>year:</code> <code>track:</code> · Beispiel: <code>genre:rap year:2024</code></p>
       <div id="filter-group" class="filter-group">
         <button id="show-all-button" class="filter-button active" type="button" aria-pressed="true">Alle Songs</button>
         <button id="show-favorites-button" class="filter-button" type="button" aria-pressed="false">♥ Favoriten</button>
@@ -65,6 +66,7 @@
             <div id="playlist-detail-actions" class="playlist-detail-actions" hidden>
               <button id="playlist-shuffle-button" class="playlist-shuffle-button" type="button" aria-label="Diese Playlist in zufälliger Reihenfolge abspielen" title="Diese Playlist wirklich zufällig mischen">⤨ Playlist mischen</button>
               <button id="playlist-rename-button" class="small-button" type="button">Umbenennen</button>
+              <button id="playlist-folder-button" class="small-button" type="button">Ordner</button>
               <button id="playlist-cover-button" class="small-button" type="button">Cover ändern</button>
               <button id="playlist-delete-button" class="small-button danger-button" type="button">Playlist löschen</button>
             </div>
@@ -115,6 +117,7 @@
       <div class="home-music-row"><div class="section-heading"><div><p class="eyebrow">DEINE MUSIK</p><h2>Zuletzt gehört</h2></div></div><div id="recently-played-list" class="horizontal-music-grid"></div></div>
       <div class="home-music-row"><div class="section-heading"><div><p class="eyebrow">DEINE HÖRSTATISTIK</p><h2>Deine meistgespielten Songs</h2></div></div><div id="most-played-list" class="horizontal-music-grid"></div></div>
       <div class="home-music-row"><div class="section-heading"><div><p class="eyebrow">FRISCH IMPORTIERT</p><h2>Zuletzt hinzugefügt</h2></div></div><div id="recently-added-list" class="horizontal-music-grid"></div></div>
+      <button id="play-personalized-mix" class="secondary-button local-mix-button" type="button">✦ Mix aus meiner Musik abspielen</button>
       <button id="open-statistics" class="secondary-button" type="button">Alle Statistiken öffnen</button>
       <button id="open-wrapped" class="wrapped-launch-button" type="button">✨ Mein MySpotify Wrapped</button>
     </section>
@@ -233,7 +236,9 @@
         <button id="previous-btn" type="button" aria-label="Vorheriger Song" title="Vorheriger Song">⏮</button>
         <button id="play-btn" class="play-button" type="button" aria-label="Abspielen" title="Abspielen / Pause">▶</button>
         <button id="next-btn" type="button" aria-label="Nächster Song" title="Nächster Song">⏭</button>
+        <button id="autoplay-btn" class="secondary-control" type="button" aria-label="Autoplay einschalten" aria-pressed="false" title="Ähnliche Songs aus deiner Bibliothek automatisch weiterspielen">↗</button>
         <button id="repeat-btn" class="secondary-control" type="button" aria-label="Wiederholung" aria-pressed="false" title="Wiederholung einschalten">🔁</button>
+        <button id="private-session-btn" class="secondary-control" type="button" aria-label="Private Hörsession einschalten" aria-pressed="false" title="Private Hörsession einschalten – Wiedergaben werden nicht gespeichert">◉</button>
       </div>
       <div class="progress-container">
         <span id="current-time">0:00</span>

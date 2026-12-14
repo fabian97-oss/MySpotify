@@ -29,6 +29,23 @@ test("Queue spielt in Playlist-Reihenfolge weiter und kann zurückspringen", asy
   assert.equal(player.currentSongId, 2);
 });
 
+test("optionales Autoplay ergänzt die Queue nach deren Ende mit lokalen Vorschlägen", async () => {
+  const listeners = {};
+  const audio = {
+    paused: true, currentTime: 0, duration: 100, src: "",
+    addEventListener(name, callback) { listeners[name] = callback; },
+    async play() { this.paused = false; }, pause() { this.paused = true; },
+    removeAttribute() { this.src = ""; }, load() {}
+  };
+  const songs = [1, 2].map(id => ({id, name: `Song ${id}`, url: `blob:${id}`}));
+  const player = new MusicPlayer(audio, id => songs.find(song => song.id === id) || null, undefined, undefined, undefined, undefined, undefined,
+    (_current, queued) => queued.length ? [songs[1]] : []);
+  await player.playSong(songs[0], [songs[0]]);
+  await player.handleEnded();
+  assert.equal(player.currentSongId, 2);
+  assert.deepEqual(player.queueIds, [1, 2]);
+});
+
 test("beschädigte oder unvollständig gespeicherte Songs starten nicht still ohne Fehlermeldung", async () => {
   const song = {id: 1, name: "Kaputte Datei", url: "blob:1", audioStorageError: "Datei unvollständig"};
   const audio = {

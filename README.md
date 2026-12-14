@@ -14,7 +14,10 @@
 - Fehlende Songcover werden nach dem Import und rückwirkend für vorhandene Songs im Hintergrund gesucht und bei eindeutigem Treffer auf mehreren Geräten synchronisiert.
 - Beim App-Start und vor neuen Imports wird, sofern der Browser es unterstützt, persistenter Gerätespeicher angefordert. Fehler und unvollständige Speicherung werden im Importstatus angezeigt.
 - M4A-Metadaten werden aus MP4-Atomen gelesen; Künstlerlisten werden normalisiert und für die Künstleransicht in einzelne Mitwirkende aufgeteilt. Die rückwirkende Metadatenmigration verändert keine Audiodateien, Cover oder Playlists.
-- Der Service-Worker-Cache wurde auf `myspotify-v26` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
+- Die Suche unterstützt lokale Filter wie `artist:`, `album:`, `genre:`, `year:` und `track:`; Filter lassen sich kombinieren. Der persönliche Mix und Autoplay verwenden ausschließlich Songs, Hörverlauf und Favoriten aus deiner lokalen Bibliothek.
+- Eine optionale private Hörsession pausiert neue Hörstatistik- und Wrapped-Einträge. Autoplay ist abschaltbar und ergänzt die Queue nur mit passenden lokalen Songs.
+- Playlists können einem frei benannten Ordner zugewiesen werden; bestehende Playlists bleiben ohne Ordner im Hauptbereich. Der Ordnername wird als rückwärtskompatibles Playlist-Metadatum gespeichert und synchronisiert.
+- Der Service-Worker-Cache wurde auf `myspotify-v27` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
 
 ## Technische Verbesserungen
 

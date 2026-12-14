@@ -8,13 +8,21 @@ import {
 test("ältere Bibliotheksmetadaten werden in das neue Format übernommen", () => {
   const metadata = normalizeMetadata({
     favorites: ["drive-a"],
-    playlists: [{id: "p1", name: "Mix", songIds: ["drive-a"]}],
+    playlists: [{id: "p1", name: "Mix", folder: "Training", songIds: ["drive-a"]}],
     songCovers: {"drive-a": "data:image/jpeg;base64,abc"}
   });
   assert.equal(metadata.version, 2);
   assert.deepEqual(metadata.favorites, ["drive-a"]);
   assert.equal(metadata.playlists[0].songIds[0], "drive-a");
+  assert.equal(metadata.playlists[0].folder, "Training");
   assert.equal(metadata.songCovers["drive-a"], "data:image/jpeg;base64,abc");
+});
+
+test("Playlist-Ordner werden rückwärtskompatibel normalisiert und über Geräte zusammengeführt", () => {
+  const left = normalizeMetadata({playlists: [{id: "p1", name: "Mix", songIds: [], updatedAt: 1, deviceId: "a"}]});
+  const right = normalizeMetadata({playlists: [{id: "p1", name: "Mix", folder: "Training", songIds: [], updatedAt: 2, deviceId: "b"}]});
+  assert.equal(left.playlists[0].folder, "");
+  assert.equal(mergeMetadata(left, right).playlists[0].folder, "Training");
 });
 
 test("neuere Favoritenänderungen überschreiben ältere Zustände", () => {
