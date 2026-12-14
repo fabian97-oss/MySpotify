@@ -8,12 +8,12 @@ import {
 } from "./metadata.js?v=2.6.0";
 import {MusicPlayer} from "./player.js?v=2.6.0";
 import {createGoogleDrive} from "./google-drive.js?v=2.6.0";
-import {readAudioMetadata, coverToDataUrl, cleanArtistName, needsAudioMetadataBackfill} from "./audio-metadata.js?v=2.6.0";
+import {readAudioMetadata, coverToDataUrl, cleanArtistName, needsAudioMetadataBackfill, AUDIO_METADATA_SCAN_VERSION, ARTIST_NORMALIZATION_VERSION} from "./audio-metadata.js?v=2.6.0";
 import {createGenreEnricher, needsGenreLookup} from "./genre-enrichment.js?v=2.6.0";
 import {createCoverEnricher} from "./cover-enrichment.js?v=2.6.0";
 import {inferAudioMimeType, makePlayableAudioFile, playbackErrorMessage} from "./audio-source.js?v=2.6.0";
 import {createVolumeController, clampVolume} from "./volume-controller.js?v=2.6.0";
-import {buildAlbumGroups, buildArtistGroups, getRecentlyPlayed, getTopPlayed, normalizeLibraryName} from "./library-model.js?v=2.6.0";
+import {buildAlbumGroups, buildArtistGroups, getRecentlyPlayed, getTopPlayed, normalizeLibraryName, songHasArtist} from "./library-model.js?v=2.6.0";
 import {createListeningTracker, normalizePlayHistory} from "./playback-history.js?v=2.6.0";
 import {recordWrappedPlay, getWrappedYears, buildWrappedSummary} from "./wrapped.js?v=2.6.0";
 
@@ -56,7 +56,7 @@ const objectUrlSignatures = new Map();
 let collectionCache = {songs: null, artists: [], albums: []};
 const DRIVE_CHOICE_KEY = "myspotify-drive-choice-v1";
 const VOLUME_STORAGE_KEY = "myspotify-volume-v1";
-const ID3_SCAN_VERSION = 1;
+const ID3_SCAN_VERSION = AUDIO_METADATA_SCAN_VERSION;
 let wrappedYear = null;
 let wrappedSlideIndex = 0;
 let wrappedReturnView = "all";
@@ -444,7 +444,7 @@ function renderCollectionViews() {
       ? formatTime(collection.songs.reduce((sum, song) => sum + song.durationSeconds, 0))
       : "";
     const associatedAlbums = activeCollectionType === "artist"
-      ? albumGroups().filter(album => album.songs.some(song => normalizeLibraryName(song.artist || song.albumArtist) === normalizeLibraryName(collection.name)))
+      ? albumGroups().filter(album => album.songs.some(song => songHasArtist(song, collection.name)))
       : [];
     byId("collection-detail-meta").textContent = activeCollectionType === "artist"
       ? `${collection.songs.length} Songs · ${associatedAlbums.length} Alben`
@@ -1331,7 +1331,7 @@ async function handleUploads(event) {
       const parsed = await readAudioMetadata(playableFile);
       if (parsed.metadataReadError) console.warn(`ID3-Metadaten in „${file.name}“ konnten nicht gelesen werden; die Datei wird trotzdem importiert.`, parsed.metadataReadError);
       const cover = await coverToDataUrl(parsed.cover);
-      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: parsed.artist, albumArtist: parsed.albumArtist || "", album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, fileName: playableFile.name || file.name, id3ScanVersion: ID3_SCAN_VERSION, embeddedCoverScanned: true, file: playableFile, addedAt: Date.now()};
+      const song = {name: parsed.title || file.name.replace(/\.[^/.]+$/, ""), title: parsed.title, artist: cleanArtistName(parsed.artist), albumArtist: cleanArtistName(parsed.albumArtist || ""), album: parsed.album, genre: parsed.genre, track: parsed.track, year: parsed.year, fileName: playableFile.name || file.name, id3ScanVersion: ID3_SCAN_VERSION, artistNormalizationVersion: ARTIST_NORMALIZATION_VERSION, embeddedCoverScanned: true, file: playableFile, addedAt: Date.now()};
       const id = await addSong(song);
       importedSongIds.push(id);
       if (unsupported) unsupportedFiles.push(file.name);
@@ -1698,24 +1698,30 @@ async function backfillSongMetadata() {
   for (const [index, song] of candidates.entries()) {
     setStatus(`Lese Musik-Infos ${index + 1}/${candidates.length} …`);
     try {
-      const tags = await readAudioMetadata(song.file);
-      const hasTag = field => tags.id3Fields.includes(field);
-      song.title = hasTag("title") ? tags.title : song.title || tags.title;
-      if (hasTag("title")) song.name = tags.title;
-      else song.name ||= tags.title;
+      const tags = song.file ? await readAudioMetadata(makePlayableAudioFile(song.file, song.fileName)) : null;
+      const fields = tags?.metadataFields || tags?.id3Fields || [];
+      const hasTag = field => fields.includes(field);
+      if (tags) {
+        song.title = hasTag("title") ? tags.title : song.title || tags.title;
+        if (hasTag("title")) song.name = tags.title;
+        else song.name ||= tags.title;
+      }
       const originalArtist = song.artist;
-      song.artist = cleanArtistName(hasTag("artist") ? tags.artist : song.artist || tags.artist);
-      song.albumArtist = hasTag("albumArtist") ? tags.albumArtist : song.albumArtist || tags.albumArtist || "";
+      song.artist = cleanArtistName(hasTag("artist") ? tags.artist : song.artist || tags?.artist || "");
+      song.albumArtist = cleanArtistName(hasTag("albumArtist") ? tags.albumArtist : song.albumArtist || tags?.albumArtist || "");
       if (song.artist !== originalArtist && needsGenreLookup(song.genre)) delete song.genreLookupAt;
-      song.album = hasTag("album") ? tags.album : song.album || tags.album;
-      song.genre = hasTag("genre") ? tags.genre : song.genre || tags.genre;
-      song.track = hasTag("track") ? tags.track : song.track || tags.track;
-      song.year = hasTag("year") ? tags.year : song.year || tags.year;
-      song.id3ScanVersion = ID3_SCAN_VERSION;
-      song.embeddedCoverScanned = true;
+      if (tags) {
+        song.album = hasTag("album") ? tags.album : song.album || tags.album;
+        song.genre = hasTag("genre") ? tags.genre : song.genre || tags.genre;
+        song.track = hasTag("track") ? tags.track : song.track || tags.track;
+        song.year = hasTag("year") ? tags.year : song.year || tags.year;
+        song.id3ScanVersion = ID3_SCAN_VERSION;
+        song.embeddedCoverScanned = true;
+      }
+      song.artistNormalizationVersion = ARTIST_NORMALIZATION_VERSION;
       await putSong(song);
       const key = song.driveFileId || `local-${song.id}`;
-      if (!metadata.songCovers[key] && tags.cover) {
+      if (!metadata.songCovers[key] && tags?.cover) {
         const cover = await coverToDataUrl(tags.cover);
         if (cover) metadata = setCoverState(metadata, key, cover, deviceId);
       }

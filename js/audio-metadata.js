@@ -1,4 +1,6 @@
 const EXTENSION_RE = /\.([a-z0-9]+)$/i;
+export const AUDIO_METADATA_SCAN_VERSION = 2;
+export const ARTIST_NORMALIZATION_VERSION = 1;
 
 function text(bytes) {
   return new TextDecoder("utf-8", {fatal: false}).decode(bytes).replace(/\0/g, "").trim();
@@ -43,13 +45,28 @@ export function filenameFallback(name = "") {
   return (match ? match[2].trim() : base.replace(/[._-]+/g, " ").trim()) || "Unbekannter Titel";
 }
 
+export function splitArtistNames(name = "") {
+  const seen = new Set();
+  return String(name)
+    .replace(/\u0000/g, ",")
+    .split(/[;,]+/)
+    .map(artist => artist.replace(/\s+-\s+Topic\s*$/i, "").replace(/\s+/g, " ").trim())
+    .filter(artist => {
+      const key = artist.normalize("NFKC").toLocaleLowerCase("de-DE");
+      if (!artist || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
 export function cleanArtistName(name = "") {
-  return String(name).replace(/\s+-\s+Topic\s*$/i, "").trim();
+  return splitArtistNames(name).join(", ");
 }
 
 export function needsAudioMetadataBackfill(song, hasStoredCover, scanVersion) {
-  return Boolean(song?.file && (
-    song.id3ScanVersion !== scanVersion || (!hasStoredCover && !song.embeddedCoverScanned)
+  return Boolean(song && (
+    song.artistNormalizationVersion !== ARTIST_NORMALIZATION_VERSION
+    || (song.file && (song.id3ScanVersion !== scanVersion || (!hasStoredCover && !song.embeddedCoverScanned)))
   ));
 }
 
@@ -64,9 +81,117 @@ function fallbackMetadata(file) {
   return {title: filenameFallback(file?.name), artist: cleanArtistName(filenameArtist(file?.name)), album: "Unbekanntes Album", genre: "", track: "", year: "", cover: null};
 }
 
+const atomTypeDecoder = new TextDecoder("latin1");
+
+async function readAtomHeader(file, offset, parentEnd) {
+  if (offset + 8 > parentEnd) return null;
+  const bytes = new Uint8Array(await file.slice(offset, offset + 16).arrayBuffer());
+  if (bytes.length < 8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const size32 = view.getUint32(0, false);
+  const type = atomTypeDecoder.decode(bytes.subarray(4, 8));
+  let headerSize = 8;
+  let size;
+  if (size32 === 1) {
+    if (bytes.length < 16) return null;
+    const extendedSize = view.getBigUint64(8, false);
+    if (extendedSize > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    size = Number(extendedSize);
+    headerSize = 16;
+  } else {
+    size = size32 === 0 ? parentEnd - offset : size32;
+  }
+  if (size < headerSize || offset + size > parentEnd) return null;
+  return {type, start: offset, contentStart: offset + headerSize, end: offset + size};
+}
+
+async function readChildAtoms(file, parent, {skipMetaHeader = false} = {}) {
+  const atoms = [];
+  let offset = parent.contentStart + (skipMetaHeader ? 4 : 0);
+  let guard = 0;
+  while (offset + 8 <= parent.end && guard++ < 10_000) {
+    const atom = await readAtomHeader(file, offset, parent.end);
+    if (!atom) break;
+    atoms.push(atom);
+    offset = atom.end;
+  }
+  return atoms;
+}
+
+async function findMetadataList(file, parent, depth = 0) {
+  if (depth > 4) return null;
+  const children = await readChildAtoms(file, parent, {skipMetaHeader: parent.type === "meta"});
+  for (const child of children) {
+    if (child.type === "ilst") return child;
+    if (["moov", "udta", "meta"].includes(child.type)) {
+      const found = await findMetadataList(file, child, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+async function readM4AMetadata(file, fallback) {
+  let moov = null;
+  const fileEnd = Number(file.size) || 0;
+  for (let offset = 0, guard = 0; offset + 8 <= fileEnd && guard++ < 10_000;) {
+    const atom = await readAtomHeader(file, offset, fileEnd);
+    if (!atom) break;
+    if (atom.type === "moov") { moov = atom; break; }
+    offset = atom.end;
+  }
+  if (!moov) return null;
+
+  const ilst = await findMetadataList(file, moov);
+  if (!ilst) return null;
+  const result = {...fallback, id3Fields: [], metadataFields: []};
+  const fields = new Set();
+  const items = await readChildAtoms(file, ilst);
+  for (const item of items) {
+    const dataAtom = (await readChildAtoms(file, item)).find(atom => atom.type === "data");
+    if (!dataAtom || dataAtom.contentStart + 8 > dataAtom.end) continue;
+    const header = new Uint8Array(await file.slice(dataAtom.contentStart, dataAtom.contentStart + 8).arrayBuffer());
+    if (header.length < 8) continue;
+    const dataType = new DataView(header.buffer, header.byteOffset, header.byteLength).getUint32(0, false);
+    const valueStart = dataAtom.contentStart + 8;
+    const valueLength = dataAtom.end - valueStart;
+
+    if (item.type === "trkn" && valueLength >= 6) {
+      const value = new Uint8Array(await file.slice(valueStart, valueStart + Math.min(valueLength, 8)).arrayBuffer());
+      const track = value.length >= 4 ? new DataView(value.buffer, value.byteOffset, value.byteLength).getUint16(2, false) : 0;
+      if (track) { result.track = String(track); fields.add("track"); }
+      continue;
+    }
+
+    if (item.type === "covr") {
+      if (valueLength > 0 && valueLength <= 8 * 1024 * 1024) {
+        const bytes = new Uint8Array(await file.slice(valueStart, dataAtom.end).arrayBuffer());
+        const mime = dataType === 14 ? "image/png" : dataType === 27 ? "image/bmp" : "image/jpeg";
+        result.cover = {mime, bytes};
+        fields.add("cover");
+      }
+      continue;
+    }
+
+    const field = ({"©nam": "title", "©ART": "artist", aART: "albumArtist", "©alb": "album", "©gen": "genre", "©day": "year"})[item.type];
+    if (!field || valueLength <= 0 || valueLength > 1024 * 1024) continue;
+    const valueBytes = new Uint8Array(await file.slice(valueStart, dataAtom.end).arrayBuffer());
+    const value = new TextDecoder("utf-8", {fatal: false}).decode(valueBytes).replace(/[\0\uFEFF]/g, "").trim();
+    if (!value) continue;
+    result[field] = field === "artist" || field === "albumArtist" ? cleanArtistName(value) : field === "year" ? value.match(/\d{4}/)?.[0] || value : value;
+    fields.add(field);
+  }
+  result.metadataFields = [...fields];
+  return result;
+}
+
 async function readAudioMetadataUnchecked(file) {
   const fallback = fallbackMetadata(file);
   if (!file?.slice) return {...fallback, id3Fields: []};
+  if (/\.m4a$/i.test(file.name || "") || /^audio\/(?:mp4|x-m4a)$/i.test(file.type || "")) {
+    const m4a = await readM4AMetadata(file, fallback);
+    if (m4a?.metadataFields.length) return m4a;
+  }
   const head = new Uint8Array(await file.slice(0, Math.min(file.size || 0, 16 * 1024 * 1024)).arrayBuffer());
   if (head[0] !== 0x49 || head[1] !== 0x44 || head[2] !== 0x33) return {...fallback, id3Fields: []};
   const version = head[3];

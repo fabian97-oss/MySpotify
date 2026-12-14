@@ -1,5 +1,5 @@
 import {mergeMetadata} from "./metadata.js?v=2.6.0";
-import {readAudioMetadata, coverToDataUrl} from "./audio-metadata.js?v=2.6.0";
+import {readAudioMetadata, coverToDataUrl, AUDIO_METADATA_SCAN_VERSION, ARTIST_NORMALIZATION_VERSION, cleanArtistName} from "./audio-metadata.js?v=2.6.0";
 import {inferAudioMimeType} from "./audio-source.js?v=2.6.0";
 
 const GOOGLE_CLIENT_ID = "549476284025-chhtts628n343481h3ipoomikrkmem2q.apps.googleusercontent.com";
@@ -490,13 +490,14 @@ export function createGoogleDrive({
         await saveDownloadedSong({
           name: tags.title || safeFileName.replace(/\.[^/.]+$/, ""),
           title: tags.title,
-          artist: tags.artist,
-          albumArtist: tags.albumArtist || "",
+          artist: cleanArtistName(tags.artist),
+          albumArtist: cleanArtistName(tags.albumArtist || ""),
           album: tags.album,
           genre: tags.genre,
           track: tags.track,
           year: tags.year,
-          id3ScanVersion: 1,
+          id3ScanVersion: AUDIO_METADATA_SCAN_VERSION,
+          artistNormalizationVersion: ARTIST_NORMALIZATION_VERSION,
           embeddedCoverScanned: true,
           fileName: audioFile.name,
           file: audioFile,

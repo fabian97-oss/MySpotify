@@ -8,6 +8,14 @@ test("Künstlergruppen normalisieren Großschreibung und Leerraum, Anzeige behä
   assert.ok(groups.some(group => group.name === "Unbekannter Interpret"));
 });
 
+test("Kollaborationen erscheinen als einzelne Künstler, und jeder Künstler findet den gemeinsamen Song", () => {
+  const song = {id: 4, artist: "01099; 01099, Paul, $OHO BANI; $OHO BANI"};
+  const groups = buildArtistGroups([song]);
+  assert.equal(groups.length, 3);
+  assert.ok(["01099", "Paul", "$OHO BANI"].every(name => groups.some(group => group.name === name)));
+  assert.ok(groups.every(group => group.songs.length === 1 && group.songs[0].id === 4));
+});
+
 test("gleichnamige Alben verschiedener Künstler bleiben getrennt; leere Alben werden ausgelassen", () => {
   const groups = buildAlbumGroups([
     {id: 1, artist: "A", album: "Greatest Hits", track: "2"},

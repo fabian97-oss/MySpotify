@@ -1,3 +1,5 @@
+import {splitArtistNames} from "./audio-metadata.js?v=2.6.0";
+
 export const UNKNOWN_ARTIST = "Unbekannter Interpret";
 
 export function normalizeLibraryName(value) {
@@ -10,18 +12,29 @@ export function normalizeLibraryName(value) {
 }
 
 export function getSongArtist(song) {
-  return String(song?.artist || song?.albumArtist || "").trim() || UNKNOWN_ARTIST;
+  return splitArtistNames(song?.artist || song?.albumArtist || "")[0] || UNKNOWN_ARTIST;
+}
+
+export function getSongArtists(song) {
+  return splitArtistNames(song?.artist || song?.albumArtist || "");
+}
+
+export function songHasArtist(song, artistName) {
+  const wanted = normalizeLibraryName(artistName);
+  return Boolean(wanted && getSongArtists(song).some(artist => normalizeLibraryName(artist) === wanted));
 }
 
 export function buildArtistGroups(songs = []) {
   const groups = new Map();
   for (const song of songs) {
-    const name = getSongArtist(song);
-    const key = normalizeLibraryName(name);
-    if (!groups.has(key)) groups.set(key, {key, name, songs: []});
-    const group = groups.get(key);
-    group.songs.push(song);
-    if (group.name === UNKNOWN_ARTIST && name !== UNKNOWN_ARTIST) group.name = name;
+    const names = getSongArtists(song);
+    for (const name of names.length ? names : [UNKNOWN_ARTIST]) {
+      const key = normalizeLibraryName(name);
+      if (!groups.has(key)) groups.set(key, {key, name, songs: []});
+      const group = groups.get(key);
+      group.songs.push(song);
+      if (group.name === UNKNOWN_ARTIST && name !== UNKNOWN_ARTIST) group.name = name;
+    }
   }
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, "de", {sensitivity: "base"}));
 }

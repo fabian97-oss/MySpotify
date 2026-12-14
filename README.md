@@ -13,7 +13,8 @@
 - Der Lautstärkeregler speichert die Einstellung lokal und nutzt bei Browsern, die `HTMLMediaElement.volume` nicht unterstützen, nach Möglichkeit Web Audio als Lautstärke-Fallback. Auf iOS können Browser- und Audioformatgrenzen die Regelung weiterhin einschränken.
 - Fehlende Songcover werden nach dem Import und rückwirkend für vorhandene Songs im Hintergrund gesucht und bei eindeutigem Treffer auf mehreren Geräten synchronisiert.
 - Beim App-Start und vor neuen Imports wird, sofern der Browser es unterstützt, persistenter Gerätespeicher angefordert. Fehler und unvollständige Speicherung werden im Importstatus angezeigt.
-- Der Service-Worker-Cache wurde auf `myspotify-v25` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
+- M4A-Metadaten werden aus MP4-Atomen gelesen; Künstlerlisten werden normalisiert und für die Künstleransicht in einzelne Mitwirkende aufgeteilt. Die rückwirkende Metadatenmigration verändert keine Audiodateien, Cover oder Playlists.
+- Der Service-Worker-Cache wurde auf `myspotify-v26` aktualisiert. Der Wechsel löscht keine IndexedDB-Daten.
 
 ## Technische Verbesserungen
 
